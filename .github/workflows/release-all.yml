@@ -120,7 +120,7 @@ jobs:
             exit 1
           }
 
-          PREV_TAG="$(git tag -l --sort=-version:refname | awk -v cur="$CURRENT_TAG" '$0==cur {getline; print; exit}')"
+          PREV_TAG="$(git tag -l --sort=-version:refname | awk -v cur="$CURRENT_TAG" '$0==cur {found=1; next} found {print; exit}')"
           if [ -z "$PREV_TAG" ]; then
             RANGE="$CURRENT_TAG"
             HEADER="## 变更 (${CURRENT_TAG})"
