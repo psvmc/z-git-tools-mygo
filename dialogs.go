@@ -847,36 +847,91 @@ func (a *App) commitPushOverlay() {
 	steps := []string{"提交", "推送", "刷新"}
 	ui.Column().Style(
 		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.25)), s.ZIndex(930),
+		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.32)), s.ZIndex(930),
 	).Hidden(func() bool { return !a.dialogCommitPush.Get() }).Children(func() {
-		ui.Column().Style(s.Width(420), s.Padding(18), s.Gap(10), s.Radius(10),
-			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
-			ui.Text("提交并推送").Style(s.FontWeight(s.Bold), s.FontSize(15))
-			ui.Row().Style(dialogRow).Children(func() {
+		ui.Column().Style(
+			s.Width(460), s.Padding(22), s.Gap(16), s.Radius(14),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colBorderLight),
+			s.Shadow(shadowRaised),
+		).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+				ui.Row().Style(
+					s.Width(36), s.Height(36), s.Radius(11), s.Background(colAccentDim),
+					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				).Children(func() {
+					ui.Icon(iconPush).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+				})
+				ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+					ui.Text("提交并推送").Style(s.FontSize(15), s.FontWeight(s.Semibold))
+					ui.Text("正在依次提交、推送并刷新状态，完成前请不要关闭窗口。").
+						Style(s.FontSize(11), s.TextColor(colMuted), s.MaxLines(2))
+				})
+			})
+
+			// 步骤用胶囊表示进度：已完成打勾、进行中强调色、未开始灰字。
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
 				for i, label := range steps {
-					ui.Column().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4)).Children(func() {
-						ui.Text(func() string {
-							if a.commitPushStep.Get() > i {
-								return "✓"
+					ui.Row().Style(
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
+						s.Height(28), s.Padding(0, 11), s.Radius(99), s.BorderWidth(1),
+						s.FontSize(12), s.FontWeight(s.Medium),
+						s.BorderColor(func() s.Color {
+							switch {
+							case a.commitPushStep.Get() > i:
+								return colAccentBorder
+							case a.commitPushStep.Get() == i:
+								return s.Palette.Accent
 							}
-							if a.commitPushStep.Get() == i {
-								return "●"
+							return colBorderLight
+						}),
+						s.Background(func() s.Color {
+							switch {
+							case a.commitPushStep.Get() > i:
+								return colAccentDim
+							case a.commitPushStep.Get() == i:
+								return colAccentSel
 							}
-							return "○"
-						}).Style(
-							s.When(func() bool { return a.commitPushStep.Get() >= i },
-								s.TextColor(s.Palette.Accent), s.FontWeight(s.Bold)),
-							s.When(func() bool { return a.commitPushStep.Get() < i },
-								s.TextColor(s.Palette.TextMuted)),
-						)
+							return s.Transparent
+						}),
+						s.TextColor(func() s.Color {
+							if a.commitPushStep.Get() >= i {
+								return s.Palette.Accent
+							}
+							return colMuted
+						}),
+					).Children(func() {
+						ui.Show(func() bool { return a.commitPushStep.Get() > i }, func() {
+							ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.Accent))
+						}, func() {
+							ui.Box().Style(
+								s.Width(6), s.Height(6), s.Radius(99),
+								s.Background(func() s.Color {
+									if a.commitPushStep.Get() == i {
+										return s.Palette.Accent
+									}
+									return colMuted
+								}),
+							)
+						})
 						ui.Text(label)
 					})
 					if i < len(steps)-1 {
-						ui.Divider()
+						ui.Box().Style(
+							s.Width(12), s.Height(2), s.Radius(99),
+							s.Background(func() s.Color {
+								if a.commitPushStep.Get() > i {
+									return s.Palette.Accent
+								}
+								return colBorderLight
+							}),
+						)
 					}
 				}
 			})
-			ui.Text(func() string { return a.commitPushText.Get() }).Style(smallText)
+
+			ui.Text(func() string { return a.commitPushText.Get() }).Style(
+				s.FontSize(12), s.TextColor(colSecondary), s.MinHeight(18),
+			)
 		})
 	})
 }
