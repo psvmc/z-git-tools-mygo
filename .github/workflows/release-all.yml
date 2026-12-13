@@ -1,10 +1,13 @@
 # 发布 ZGit 到 GitHub（仓库默认分支 main）。
-# 用法：先创建并推送 tag（如 git tag 1.8.10 && git push origin 1.8.10），
-# 再到 Actions 手动运行本工作流并填写同一个 tag。
+# 用法：先创建并推送 tag（如 git tag v1.8.11 && git push origin v1.8.11），
+# 再到 Actions 手动运行本工作流并填写同一个 tag；tag 必须以 v 开头，
+# 因为应用内更新的清单地址是 releases/download/v<版本>/…。
+# MYGO_UPDATER_PRIVATE_KEY 是签名更新用的私钥（mygo keygen 生成的 mygo-update.key）。
 # 产物命名与上级项目 z-git-tools-wails 的发布保持一致：
 #   Windows: z-git-tools-setup-<tag>-amd64.exe
 #   Linux:   z-git-tools_<tag>_amd64.deb / z-git-tools-<tag>-1.x86_64.rpm / tar.gz
 #   macOS:   ZGit-macos-universal.zip（附带 z-git-tools-<tag>.dmg）
+# 另有 update-<target>.json 与签名归档供应用内更新使用。
 name: Release All Platforms
 
 on:
@@ -63,20 +66,38 @@ jobs:
 
       - name: Build
         shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          case "${{ inputs.tag }}" in
+            v*) ;;
+            *)
+              echo "::error::tag must start with v, such as v1.8.11: update URLs are releases/download/v<version>/…"
+              exit 1
+              ;;
+          esac
+          if [ -z "${MYGO_UPDATER_PRIVATE_KEY}" ]; then
+            echo "::error::MYGO_UPDATER_PRIVATE_KEY is empty. Run: gh secret set MYGO_UPDATER_PRIVATE_KEY -R ${{ github.repository }} < mygo-update.key"
+            exit 1
+          fi
           go tool mygo build -platform "${{ matrix.platform }}" -version "${{ inputs.tag }}"
           mkdir -p release
           case "${{ matrix.artifact }}" in
             windows)
               cp -f build/windows-amd64/*-setup-*.exe release/
+              cp -f build/windows-amd64/update-windows-amd64.json release/
+              cp -f build/windows-amd64/*-windows-amd64.tar.gz release/
               ;;
             linux)
               cp -f build/linux-amd64/*.deb build/linux-amd64/*.rpm build/linux-amd64/*.tar.gz release/
+              cp -f build/linux-amd64/update-linux-amd64.json release/
               ;;
             macos)
               ditto -c -k --keepParent "build/darwin-universal/ZGit.app" "release/ZGit-macos-universal.zip"
               cp -f build/darwin-universal/*.dmg release/ 2>/dev/null || true
+              cp -f build/darwin-universal/update-darwin-universal.json release/
+              cp -f build/darwin-universal/*-darwin-universal.tar.gz release/
               ;;
           esac
           ls -la release/

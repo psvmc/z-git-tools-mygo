@@ -36,6 +36,7 @@ var (
 	iconStatus   = svgIcon(`<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>`)
 	iconMerge    = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v3a4 4 0 0 0 4 4h5"/>`)
 	iconCheck    = svgIcon(`<path d="M20 6 9 17l-5-5"/>`)
+	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`)
 )
 
 func (a *App) view() {

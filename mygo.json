@@ -7,6 +7,11 @@
   "publisher": "Z",
   "icon": "resources/icon.png",
   "out": "build",
+  "updates": {
+    "publicKey": "Am3UakX2gyklyp9iEkwtrYHUPo9Ri0iXYEM76KEcmHk=",
+    "github": "psvmc/z-git-tools-mygo",
+    "deltas": 0
+  },
   "linux": {
     "webview": false,
     "comment": "简洁清爽的 Git 仓库管理工具",

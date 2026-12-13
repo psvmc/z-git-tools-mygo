@@ -5,6 +5,8 @@
 
 # mygo build 产出的安装包、deb/rpm、dmg 等（mygo.json 的 out）
 /build/
+# 更新签名私钥（mygo keygen 默认写到用户配置目录，禁止入库）
+mygo-update*.key
 
 # --- Go ---
 *.exe

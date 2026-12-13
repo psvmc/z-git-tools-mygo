@@ -62,9 +62,11 @@ func (a *App) mountDialogs() {
 	a.credentialDialog()
 	a.batchResultDialog()
 	a.largeFilesDialog()
+	a.updateDialog()
 	a.errorDialog()
 	a.batchProgressOverlay()
 	a.commitPushOverlay()
+	a.updateOverlay()
 }
 
 func (a *App) cloneDialog() {
@@ -258,6 +260,25 @@ func (a *App) systemSettingsDialog() {
 					s.TextColor(toneSoft.text), s.FontSize(12),
 					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 				).OnClick(func() { a.checkEditorPath() })
+			})
+		})
+		dialogSection("软件更新", "当前版本 v"+Version+"。检查 GitHub Releases 是否有新版本，下载完成后应用会自动重启。", func() {
+			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
+				ui.Button("检查更新").Style(
+					s.Height(28), s.Padding(0, 12), s.Radius(6),
+					s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
+					s.TextColor(toneSoft.text), s.FontSize(12),
+					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
+				).OnClick(func() {
+					a.dialogSysSettings.Set(false)
+					a.checkUpdate(true)
+				})
+				ui.Text(func() string {
+					if v := a.skippedUpdateVersion(); v != "" {
+						return "已跳过 v" + v
+					}
+					return ""
+				}).Style(smallText)
 			})
 		})
 		dialogSection("当前版本", "默认主分支与 init.defaultBranch 在首页设置。", func() {
@@ -932,6 +953,110 @@ func (a *App) commitPushOverlay() {
 			ui.Text(func() string { return a.commitPushText.Get() }).Style(
 				s.FontSize(12), s.TextColor(colSecondary), s.MinHeight(18),
 			)
+		})
+	})
+}
+
+// updateDialog 是发现新版本时的确认弹窗，布局参考原项目 UpdateConfirmDialog：
+// 版本对比、更新日志、跳过该版本 / 稍后 / 立即更新。
+func (a *App) updateDialog() {
+	ui.Dialog(a.dialogUpdate, func(panel ui.Element) {
+		dialogBounds(panel, 660, 0)
+		panel.Style(s.Gap(12))
+		panel.Label("发现新版本")
+		ui.Text("发现新版本").Style(dlgTitle)
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Text(func() string {
+				info := a.updatePending.Get()
+				if info == nil {
+					return ""
+				}
+				return "v" + Version + " → v" + info.Version
+			}).Style(s.FontSize(16), s.FontWeight(s.Semibold))
+			ui.Text(func() string {
+				info := a.updatePending.Get()
+				if info == nil {
+					return ""
+				}
+				return "ZGit " + info.Version
+			}).Style(smallText)
+		})
+		ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
+			ui.Text("更新日志").Style(s.FontSize(13), s.FontWeight(s.Semibold))
+			ui.ScrollView().Style(
+				s.Width(s.Fill), s.MinHeight(160), s.MaxHeight(300),
+				s.BorderWidth(1), s.BorderColor(colBorderLight), s.Radius(8),
+				s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Text(func() string {
+					info := a.updatePending.Get()
+					if info == nil || strings.TrimSpace(info.Notes) == "" {
+						return "本次更新包含若干改进与修复，详情见 GitHub Releases。"
+					}
+					return strings.TrimSpace(info.Notes)
+				}).Style(s.FontSize(13), s.Width(s.Fill), s.Padding(12, 14))
+			})
+		})
+		ui.Text("是否立即下载并安装更新？安装完成后应用将自动重启。").Style(smallText)
+		ui.Row().Style(dlgFooter).Children(func() {
+			ui.Button("跳过该版本").Style(
+				s.Height(30), s.Padding(0, 14), s.Radius(7),
+				s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
+				s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
+				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
+			).OnClick(func() { a.skipUpdate() })
+			ui.Spacer()
+			ui.Button("稍后").Style(
+				s.Height(30), s.Padding(0, 14), s.Radius(7),
+				s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
+				s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
+				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
+			).OnClick(func() { a.dialogUpdate.Set(false) })
+			ui.PrimaryButton("立即更新").Style(s.Height(30), s.Padding(0, 16), s.Radius(7), s.FontSize(12)).
+				OnClick(func() { a.installUpdate() })
+		})
+	})
+}
+
+// updateOverlay 展示更新下载进度。
+func (a *App) updateOverlay() {
+	ui.Column().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
+		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.32)), s.ZIndex(930),
+	).Hidden(func() bool { return !a.updateBusy.Get() }).Children(func() {
+		ui.Column().Style(
+			s.Width(420), s.Padding(22), s.Gap(14), s.Radius(14),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colBorderLight),
+			s.Shadow(shadowRaised),
+		).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+				ui.Row().Style(
+					s.Width(36), s.Height(36), s.Radius(11), s.Background(colAccentDim),
+					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				).Children(func() {
+					ui.Icon(iconDownload).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+				})
+				ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+					ui.Text("正在下载更新").Style(s.FontSize(15), s.FontWeight(s.Semibold))
+					ui.Text("下载并校验完成后会替换当前版本并自动重启。").
+						Style(s.FontSize(11), s.TextColor(colMuted), s.MaxLines(2))
+				})
+			})
+			ui.ProgressBar(func() float64 {
+				p := a.updateProg.Get()
+				if p.Total <= 0 {
+					return 0
+				}
+				return float64(p.Done) / float64(p.Total)
+			})
+			ui.Text(func() string {
+				p := a.updateProg.Get()
+				if p.Total <= 0 {
+					return "正在准备下载…"
+				}
+				percent := int(float64(p.Done) * 100 / float64(p.Total))
+				return fmt.Sprintf("%d%% · %s / %s", percent, formatSize(p.Done), formatSize(p.Total))
+			}).Style(s.FontSize(12), s.TextColor(colSecondary), s.MinHeight(18))
 		})
 	})
 }

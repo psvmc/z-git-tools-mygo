@@ -29,6 +29,7 @@ func main() {
 			Content:  ui.View(app.view),
 		})
 		app.restoreSession()
+		go app.autoCheckUpdate()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

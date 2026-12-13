@@ -214,6 +214,11 @@ type App struct {
 	largeFileConfirm     func()
 	dialogError          *ui.Signal[bool]
 	errorText            *ui.Signal[string]
+	dialogUpdate         *ui.Signal[bool]
+	updatePending        *ui.Signal[*updateInfo]
+	updateBusy           *ui.Signal[bool]
+	updateProg           *ui.Signal[updateProgress]
+	pendingUpdate        *mygo.Update
 
 	pushRows     []*pushRow
 	remoteRows   *ui.Signal[[]*remoteRowState]
@@ -309,6 +314,10 @@ func newApp() *App {
 		remoteRows:           ui.NewSignalFunc([]*remoteRowState{}, nil),
 		dialogError:          ui.NewSignal(false),
 		errorText:            ui.NewSignal(""),
+		dialogUpdate:         ui.NewSignal(false),
+		updatePending:        ui.NewSignal[*updateInfo](nil),
+		updateBusy:           ui.NewSignal(false),
+		updateProg:           ui.NewSignal(updateProgress{}),
 	}
 	return a
 }

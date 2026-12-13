@@ -53,6 +53,13 @@
 - Git 用户信息、Git 凭据（凭据管理器）设置
 - 系统设置：主题、自动刷新间隔、默认编辑器、当前版本与作者信息；首页可设置默认主分支（同步写入 `git config --global init.defaultBranch`）
 
+### 应用内更新
+
+- 启动后静默检测一次新版本，发现更新时弹窗提示
+- 系统设置中「软件更新」可手动检查；开发构建会提示不支持自动更新
+- 弹窗展示版本对比与更新日志，支持 **跳过该版本**、**稍后**、**立即更新**
+- 立即更新会下载并校验签名、显示下载进度，完成后自动重启进入新版本
+
 ## 技术栈
 
 | 层级 | 技术 |
@@ -61,6 +68,7 @@
 | 后端 | Go 1.27，调用系统 `git` 命令 |
 | 打包 | mygo CLI：Windows 安装包（NSIS）、Linux deb/rpm/tar.gz、macOS .app/dmg |
 | 提交图 | 自研泳道布局，`ui` 元素直接绘制连线 |
+| 应用内更新 | mygo 签名更新（Ed25519），清单 `update-<target>.json` + 签名归档 |
 
 ## 环境要求
 
@@ -108,18 +116,18 @@ go tool mygo build -platform darwin/universal
 
 工作流：`.github/workflows/release-all.yml`（与上级项目同名），三平台矩阵构建后发布到**当前仓库**的 GitHub Release：
 
-1. 更新 `mygo.json` 的 `version` 与 `version.go` 的 `Version`，提交推送
-2. 创建并推送 tag（工作流按 tag 检出，tag 必须已存在）：
+1. 更新 `mygo.json` 的 `version`、`version.go` 的 `Version` 与 `CHANGELOG.md`（必须包含 `## <版本>` 小节，否则构建会报错），提交推送
+2. 创建并推送 tag：**必须以 `v` 开头**（应用内更新的清单地址是 `releases/download/v<版本>/…`）：
 
 ```bash
-git tag 1.8.10
-git push origin 1.8.10
+git tag v1.8.11
+git push origin v1.8.11
 ```
 
 3. 触发工作流（也可在 Actions 页面手动运行 `Release All Platforms`，`tag` 填相同值）：
 
 ```bash
-gh workflow run release-all.yml --ref main -f tag=1.8.10
+gh workflow run release-all.yml --ref main -f tag=v1.8.11
 gh run list --workflow=release-all.yml --limit 1
 # 拿到运行 ID 后跟踪进度
 gh run watch <run-id>
@@ -130,8 +138,13 @@ gh run watch <run-id>
 - Windows：`z-git-tools-setup-<tag>-amd64.exe`
 - Linux：`.deb`、`.rpm`、`.tar.gz`
 - macOS：`ZGit-macos-universal.zip`、`z-git-tools-<tag>.dmg`
+- 应用内更新：`update-windows-amd64.json`、`update-linux-amd64.json`、`update-darwin-universal.json` 及对应的 `z-git-tools-<版本>-<target>.tar.gz` 签名归档
 
-构建任务分别在 `windows-latest`（工作流用 choco 安装 NSIS）、`ubuntu-24.04`、`macos-latest` 上执行 `go tool mygo build`，无需任何额外 secret（macOS 为 ad-hoc 签名、未公证，首次打开需右键“打开”）。
+构建任务分别在 `windows-latest`（工作流用 choco 安装 NSIS）、`ubuntu-24.04`、`macos-latest` 上执行 `go tool mygo build`；除 macOS 为 ad-hoc 签名、未公证（首次打开需右键“打开”）外，签名的更新文件还需要仓库 Secret `MYGO_UPDATER_PRIVATE_KEY`（`mygo keygen` 生成的 `mygo-update.key` 内容，缺失时构建步骤会直接报错）：
+
+```bash
+gh secret set MYGO_UPDATER_PRIVATE_KEY -R psvmc/z-git-tools-mygo < mygo-update.key
+```
 
 ## 项目结构
 
@@ -148,6 +161,7 @@ z-git-tools-mygo/
 ├── backend.go         # 仓库打开/克隆/初始化、配置读写、错误处理
 ├── actions.go         # Git 操作：暂存、提交、推送、分支、标签、日志等
 ├── welcome.go         # 主页：最近仓库、快捷入口
+├── update.go          # 应用内更新：检查、跳过版本、下载安装与重启
 ├── version.go         # 版本号、窗口标题、作者信息
 ├── internal/
 │   ├── git/           # Git 命令封装（status、log、branch、push、diff、ignore 等）
@@ -158,7 +172,8 @@ z-git-tools-mygo/
 │   └── subprocess/    # 跨平台隐藏子进程窗口
 ├── resources/
 │   └── icon.png       # 应用图标（1024×1024，用于 exe、安装包、dmg、Linux 图标）
-├── mygo.json          # mygo 打包配置：名称、标识、版本、图标、输出目录
+├── mygo.json          # mygo 打包配置：名称、标识、版本、图标、输出目录、更新公钥
+├── CHANGELOG.md       # 更新日志（每个版本一个 “## <版本>” 小节，作为应用内更新说明）
 └── .github/workflows/
     └── release-all.yml
 ```
@@ -173,7 +188,7 @@ z-git-tools-mygo/
 | macOS | `~/Library/Application Support/z-git-tools/config.json` |
 | Linux | `~/.config/z-git-tools/config.json` |
 
-主要字段：`recentRepos`（最近仓库）、`openTabs` / `activeTab`（上次打开的标签页与激活仓库）、`theme`、`defaultEditor`、`autoRefreshIntervalSec`、`defaultMainBranch`。
+主要字段：`recentRepos`（最近仓库）、`openTabs` / `activeTab`（上次打开的标签页与激活仓库）、`theme`、`defaultEditor`、`autoRefreshIntervalSec`、`defaultMainBranch`、`skippedUpdateVersion`（已跳过的更新版本）。
 
 诊断日志在同一目录的 `logs/app.log`（超过 4 MB 时轮转为 `app.log.1`），发布版无控制台时用于排查界面空白、命令失败等问题。
 
