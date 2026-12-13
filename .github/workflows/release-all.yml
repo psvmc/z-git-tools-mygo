@@ -1,0 +1,165 @@
+# 发布 ZGit 到 GitHub（仓库默认分支 main）。
+# 用法：先创建并推送 tag（如 git tag 1.8.10 && git push origin 1.8.10），
+# 再到 Actions 手动运行本工作流并填写同一个 tag。
+# 产物命名与上级项目 z-git-tools-wails 的发布保持一致：
+#   Windows: z-git-tools-setup-<tag>-amd64.exe
+#   Linux:   z-git-tools_<tag>_amd64.deb / z-git-tools-<tag>-1.x86_64.rpm / tar.gz
+#   macOS:   ZGit-macos-universal.zip（附带 z-git-tools-<tag>.dmg）
+name: Release All Platforms
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. 1.8.10)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows/amd64
+            artifact: windows
+          - os: ubuntu-24.04
+            platform: linux/amd64
+            artifact: linux
+          - os: macos-latest
+            platform: darwin/universal
+            artifact: macos
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Install NSIS (Windows)
+        if: matrix.artifact == 'windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          $nsisDir = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (-not (Test-Path (Join-Path $nsisDir 'makensis.exe'))) {
+            $nsisDir = Join-Path $env:ProgramFiles 'NSIS'
+          }
+          if (-not (Test-Path (Join-Path $nsisDir 'makensis.exe'))) {
+            Write-Error "makensis.exe not found after NSIS install"
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
+          & (Join-Path $nsisDir 'makensis.exe') /VERSION
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          go tool mygo build -platform "${{ matrix.platform }}" -version "${{ inputs.tag }}"
+          mkdir -p release
+          case "${{ matrix.artifact }}" in
+            windows)
+              cp -f build/windows-amd64/*-setup-*.exe release/
+              ;;
+            linux)
+              cp -f build/linux-amd64/*.deb build/linux-amd64/*.rpm build/linux-amd64/*.tar.gz release/
+              ;;
+            macos)
+              ditto -c -k --keepParent "build/darwin-universal/ZGit.app" "release/ZGit-macos-universal.zip"
+              cp -f build/darwin-universal/*.dmg release/ 2>/dev/null || true
+              ;;
+          esac
+          ls -la release/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout for changelog
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Generate changelog from git tags
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          resolve_tag() {
+            local tag="$1"
+            for candidate in "$tag" "${tag#v}" "v${tag#v}"; do
+              if git rev-parse "refs/tags/${candidate}" >/dev/null 2>&1; then
+                echo "$candidate"
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          CURRENT_TAG="$(resolve_tag "$RELEASE_TAG")" || {
+            echo "::error::Tag ${RELEASE_TAG} not found in this repository."
+            exit 1
+          }
+
+          PREV_TAG="$(git tag -l --sort=-version:refname | awk -v cur="$CURRENT_TAG" '$0==cur {getline; print; exit}')"
+          if [ -z "$PREV_TAG" ]; then
+            RANGE="$CURRENT_TAG"
+            HEADER="## 变更 (${CURRENT_TAG})"
+            LOG="- 首个发布版本"
+          else
+            RANGE="${PREV_TAG}..${CURRENT_TAG}"
+            HEADER="## 变更 (${PREV_TAG} → ${CURRENT_TAG})"
+            LOG=$(git log "$RANGE" --pretty=format:"- %s (%h)" --no-merges)
+            if [ -z "$LOG" ]; then
+              LOG="- 无 commit 变更（可能仅有 tag 移动）"
+            fi
+          fi
+
+          {
+            printf '%s\n\n' "$HEADER"
+            printf '%s\n' "$LOG"
+          } > "$GITHUB_WORKSPACE/release-notes.md"
+          echo "Changelog for ${RANGE}:"
+          cat "$GITHUB_WORKSPACE/release-notes.md"
+
+      - name: Verify release notes
+        run: test -s release-notes.md
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List release files
+        run: find dist -type f -ls
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag }}
+          target_commitish: main
+          name: ZGit ${{ inputs.tag }}
+          body_path: release-notes.md
+          files: dist/**
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

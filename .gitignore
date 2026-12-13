@@ -3,6 +3,9 @@
 /z-git-tools-mygo
 /z-git-tools-mygo.exe
 
+# mygo build 产出的安装包、deb/rpm、dmg 等（mygo.json 的 out）
+/build/
+
 # --- Go ---
 *.exe
 *.test
