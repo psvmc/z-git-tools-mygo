@@ -1,0 +1,901 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/z-git-tools/mygo/internal/config"
+	gitpkg "github.com/z-git-tools/mygo/internal/git"
+	"github.com/z-git-tools/mygo/internal/models"
+)
+
+const (
+	welcomeTabID   = "__welcome__"
+	maxRepoTabs    = 6
+	commitPageSize = 200
+	minAutoRefresh = models.MinAutoRefreshIntervalSec
+	largeFileLimit = int64(1024 * 1024)
+	largeFileShown = 8
+)
+
+// Tab 是单个仓库标签页的完整状态。所有会变化的数据都放在信号中，
+// 供界面绑定；git 操作在后台 goroutine 中执行，结果通过 window.Update 写回。
+type Tab struct {
+	ID   string
+	Path string
+	Name string
+
+	Repo       *ui.Signal[models.RepoInfo]
+	Status     *ui.Signal[models.WorkingTreeStatus]
+	Branches   *ui.Signal[[]models.BranchInfo]
+	Commits    *ui.Signal[[]models.CommitInfo]
+	Remotes    *ui.Signal[[]models.RemoteInfo]
+	Tags       *ui.Signal[[]models.TagInfo]
+	Error      *ui.Signal[string]
+	FetchError *ui.Signal[string]
+	SyncError  *ui.Signal[string]
+	GitUser    *ui.Signal[models.GitUserInfo]
+
+	Draft            *ui.Signal[string]
+	View             *ui.Signal[string] // status | history
+	Filter           *ui.Signal[string]
+	LogLimit         *ui.Signal[int]
+	LogMore          *ui.Signal[bool] // 历史记录是否还有更多提交
+	LoadingMore      *ui.Signal[bool]
+	HistoryScroll    *ui.ScrollState
+	Progress         *ui.Signal[float32]
+	Loading          *ui.Signal[bool]
+	Selected         *ui.Signal[map[string]bool]
+	Locate           *ui.Signal[string]
+	SelectedCommit   *ui.Signal[string]
+	ExpandedBranches *ui.Signal[bool]
+	ExpandedTags     *ui.Signal[bool]
+	ExpandedRemotes  *ui.Signal[bool]
+}
+
+func newTab(path string, info models.RepoInfo) *Tab {
+	name := info.Name
+	if name == "" {
+		name = filepath.Base(path)
+	}
+	return &Tab{
+		ID:       path,
+		Path:     path,
+		Name:     name,
+		Repo:     ui.NewSignal(models.RepoInfo{}),
+		Status:   ui.NewSignalFunc(models.WorkingTreeStatus{}, nil),
+		Branches: ui.NewSignalFunc([]models.BranchInfo{}, nil),
+		Commits:  ui.NewSignalFunc([]models.CommitInfo{}, nil),
+		Remotes:  ui.NewSignalFunc([]models.RemoteInfo{}, nil),
+		Tags:     ui.NewSignalFunc([]models.TagInfo{}, nil),
+		Error:    ui.NewSignal(""), FetchError: ui.NewSignal(""), SyncError: ui.NewSignal(""),
+		GitUser:          ui.NewSignal(models.GitUserInfo{}),
+		Draft:            ui.NewSignal(""),
+		View:             ui.NewSignal("status"),
+		Filter:           ui.NewSignal(""),
+		LogLimit:         ui.NewSignal(commitPageSize),
+		LogMore:          ui.NewSignal(true),
+		LoadingMore:      ui.NewSignal(false),
+		HistoryScroll:    ui.NewScrollState(),
+		Progress:         ui.NewSignal[float32](0),
+		Loading:          ui.NewSignal(false),
+		Selected:         ui.NewSignalFunc(map[string]bool{}, nil),
+		Locate:           ui.NewSignal(""),
+		SelectedCommit:   ui.NewSignal(""),
+		ExpandedBranches: ui.NewSignal(true),
+		ExpandedTags:     ui.NewSignal(true),
+		ExpandedRemotes:  ui.NewSignal(true),
+	}
+}
+
+type loadingState struct {
+	Busy bool
+	Msg  string
+}
+
+type batchProgress struct {
+	Active  bool
+	Current int
+	Total   int
+	Name    string
+}
+
+type batchFailure struct {
+	Repo    string `json:"repo"`
+	Message string `json:"message"`
+}
+
+type batchResult struct {
+	RefreshFailed []batchFailure
+	FetchFailed   []batchFailure
+	SyncFailed    []batchFailure
+	Inconsistent  []batchFailure
+}
+
+type diffRequest struct {
+	Title   string
+	Path    string
+	Hash    string
+	Staged  bool
+	Content string
+	Err     string
+}
+
+type commitDetail struct {
+	Hash    string
+	Commit  models.CommitInfo
+	Changes models.CommitChanges
+	Err     string
+}
+
+// App 是应用的全部状态与业务操作入口。
+type App struct {
+	win   *mygo.Window
+	ctx   *ui.Context
+	store *config.Store
+
+	tabs       *ui.Signal[[]*Tab]
+	activeID   *ui.Signal[string]
+	activeTab  *ui.Signal[*Tab]
+	recent     *ui.Signal[[]string]
+	recentStat *ui.Signal[[]models.RecentRepoLocalStatus]
+	settings   *ui.Signal[models.AppSettings]
+
+	busy      *ui.Signal[bool]
+	busyMsg   *ui.Signal[string]
+	autoTimer *ui.Signal[bool]
+
+	dialogClone          *ui.Signal[bool]
+	cloneURL             *ui.Signal[string]
+	cloneParent          *ui.Signal[string]
+	cloneFolder          *ui.Signal[string]
+	dialogPush           *ui.Signal[bool]
+	pushRemote           *ui.Signal[string]
+	pushBranches         *ui.Signal[[]models.PushBranchItem]
+	pushTags             *ui.Signal[bool]
+	pushForce            *ui.Signal[bool]
+	pushBusy             *ui.Signal[bool]
+	dialogRemoteSettings *ui.Signal[bool]
+	dialogSysSettings    *ui.Signal[bool]
+	sysTheme             *ui.Signal[string]
+	sysEditor            *ui.Signal[string]
+	sysInterval          *ui.Signal[string]
+	dialogDefaultMain    *ui.Signal[bool]
+	defaultMainDraft     *ui.Signal[string]
+	defaultMainGlobal    *ui.Signal[string]
+	dialogCommitLog      *ui.Signal[bool]
+	logAuthors           *ui.Signal[[]models.AuthorInfo]
+	logAuthor            *ui.Signal[string]
+	logStart             *ui.Signal[string]
+	logUntil             *ui.Signal[string]
+	logText              *ui.Signal[string]
+	logBusy              *ui.Signal[bool]
+	dialogDiff           *ui.Signal[*diffRequest]
+	dialogCommitDetail   *ui.Signal[*commitDetail]
+	dialogCreateBranch   *ui.Signal[bool]
+	branchName           *ui.Signal[string]
+	branchAt             *ui.Signal[string] // 空表示当前 HEAD
+	dialogRenameBranch   *ui.Signal[bool]
+	renameOld            *ui.Signal[string]
+	renameNew            *ui.Signal[string]
+	dialogCreateTag      *ui.Signal[bool]
+	tagName              *ui.Signal[string]
+	tagMessage           *ui.Signal[string]
+	tagAt                *ui.Signal[string]
+	dialogDeleteTag      *ui.Signal[bool]
+	deleteTagName        *ui.Signal[string]
+	deleteTagRemote      *ui.Signal[bool]
+	deleteTagRemotes     *ui.Signal[[]string]
+	dialogDiscard        *ui.Signal[bool]
+	discardSearch        *ui.Signal[string]
+	discardSelected      *ui.Signal[map[string]bool]
+	dialogGitUser        *ui.Signal[bool]
+	gitUserName          *ui.Signal[string]
+	gitUserEmail         *ui.Signal[string]
+	dialogCredential     *ui.Signal[bool]
+	credHost             *ui.Signal[string]
+	credUser             *ui.Signal[string]
+	credPass             *ui.Signal[string]
+	credClearing         *ui.Signal[bool]
+	credRetry            func()
+	dialogBatchResult    *ui.Signal[bool]
+	batchResults         *ui.Signal[*batchResult]
+	batchProg            *ui.Signal[batchProgress]
+	dialogCommitPush     *ui.Signal[bool]
+	commitPushStep       *ui.Signal[int]
+	commitPushText       *ui.Signal[string]
+	dialogLargeFiles     *ui.Signal[bool]
+	largeFiles           *ui.Signal[[]models.StagedFileSize]
+	largeFileConfirm     func()
+	dialogError          *ui.Signal[bool]
+	errorText            *ui.Signal[string]
+
+	pushRows     []*pushRow
+	remoteRows   *ui.Signal[[]*remoteRowState]
+	remoteOrigin []models.RemoteInfo
+}
+
+type pushRow struct {
+	local    string
+	selected *ui.Signal[bool]
+	remote   *ui.Signal[string]
+	track    *ui.Signal[bool]
+}
+
+type remoteRowState struct {
+	name     *ui.Signal[string]
+	url      *ui.Signal[string]
+	original string
+	deleted  *ui.Signal[bool]
+}
+
+func newApp() *App {
+	a := &App{
+		tabs:       ui.NewSignalFunc([]*Tab{}, nil),
+		activeID:   ui.NewSignal(welcomeTabID),
+		activeTab:  ui.NewSignal[*Tab](nil),
+		recent:     ui.NewSignalFunc([]string{}, nil),
+		recentStat: ui.NewSignalFunc([]models.RecentRepoLocalStatus{}, nil),
+		settings:   ui.NewSignal(models.AppSettings{}),
+		busy:       ui.NewSignal(false),
+		busyMsg:    ui.NewSignal(""),
+		autoTimer:  ui.NewSignal(true),
+
+		dialogClone:          ui.NewSignal(false),
+		cloneURL:             ui.NewSignal(""),
+		cloneParent:          ui.NewSignal(""),
+		cloneFolder:          ui.NewSignal(""),
+		dialogPush:           ui.NewSignal(false),
+		pushRemote:           ui.NewSignal(""),
+		pushBranches:         ui.NewSignalFunc([]models.PushBranchItem{}, nil),
+		pushTags:             ui.NewSignal(true),
+		pushForce:            ui.NewSignal(false),
+		pushBusy:             ui.NewSignal(false),
+		dialogRemoteSettings: ui.NewSignal(false),
+		dialogSysSettings:    ui.NewSignal(false),
+		sysTheme:             ui.NewSignal("light"),
+		sysEditor:            ui.NewSignal(""),
+		sysInterval:          ui.NewSignal(fmt.Sprint(models.DefaultAutoRefreshIntervalSec)),
+		dialogDefaultMain:    ui.NewSignal(false),
+		defaultMainDraft:     ui.NewSignal(models.DefaultMainBranchName),
+		defaultMainGlobal:    ui.NewSignal(""),
+		dialogCommitLog:      ui.NewSignal(false),
+		logAuthors:           ui.NewSignalFunc([]models.AuthorInfo{}, nil),
+		logAuthor:            ui.NewSignal(""),
+		logStart:             ui.NewSignal(""),
+		logUntil:             ui.NewSignal(""),
+		logText:              ui.NewSignal(""),
+		logBusy:              ui.NewSignal(false),
+		dialogDiff:           ui.NewSignal[*diffRequest](nil),
+		dialogCommitDetail:   ui.NewSignal[*commitDetail](nil),
+		dialogCreateBranch:   ui.NewSignal(false),
+		branchName:           ui.NewSignal(""),
+		branchAt:             ui.NewSignal(""),
+		dialogRenameBranch:   ui.NewSignal(false),
+		renameOld:            ui.NewSignal(""),
+		renameNew:            ui.NewSignal(""),
+		dialogCreateTag:      ui.NewSignal(false),
+		tagName:              ui.NewSignal(""),
+		tagMessage:           ui.NewSignal(""),
+		tagAt:                ui.NewSignal(""),
+		dialogDeleteTag:      ui.NewSignal(false),
+		deleteTagName:        ui.NewSignal(""),
+		deleteTagRemote:      ui.NewSignal(true),
+		deleteTagRemotes:     ui.NewSignalFunc([]string{}, nil),
+		dialogDiscard:        ui.NewSignal(false),
+		discardSearch:        ui.NewSignal(""),
+		discardSelected:      ui.NewSignalFunc(map[string]bool{}, nil),
+		dialogGitUser:        ui.NewSignal(false),
+		gitUserName:          ui.NewSignal(""),
+		gitUserEmail:         ui.NewSignal(""),
+		dialogCredential:     ui.NewSignal(false),
+		credHost:             ui.NewSignal(""),
+		credUser:             ui.NewSignal(""),
+		credPass:             ui.NewSignal(""),
+		credClearing:         ui.NewSignal(false),
+		dialogBatchResult:    ui.NewSignal(false),
+		batchResults:         ui.NewSignal[*batchResult](nil),
+		batchProg:            ui.NewSignal(batchProgress{}),
+		dialogCommitPush:     ui.NewSignal(false),
+		commitPushStep:       ui.NewSignal(0),
+		commitPushText:       ui.NewSignal(""),
+		dialogLargeFiles:     ui.NewSignal(false),
+		largeFiles:           ui.NewSignalFunc([]models.StagedFileSize{}, nil),
+		remoteRows:           ui.NewSignalFunc([]*remoteRowState{}, nil),
+		dialogError:          ui.NewSignal(false),
+		errorText:            ui.NewSignal(""),
+	}
+	return a
+}
+
+func (a *App) active() *Tab { return a.activeTab.Peek() }
+
+func (a *App) findTab(id string) *Tab {
+	for _, t := range a.tabs.Peek() {
+		if t.ID == id {
+			return t
+		}
+	}
+	return nil
+}
+
+func (a *App) setActive(id string) {
+	a.activeID.Set(id)
+	if id == welcomeTabID {
+		a.activeTab.Set(nil)
+		return
+	}
+	a.activeTab.Set(a.findTab(id))
+}
+
+func (a *App) tabList() []*Tab { return a.tabs.Peek() }
+
+func (a *App) addTab(t *Tab, activate bool) {
+	list := a.tabs.Peek()
+	for _, old := range list {
+		if old.ID == t.ID {
+			if activate {
+				a.setActive(t.ID)
+			}
+			return
+		}
+	}
+	list = append(list, t)
+	a.tabs.Set(list)
+	if activate {
+		a.setActive(t.ID)
+	}
+	a.persistTabs()
+}
+
+func (a *App) closeTab(id string) {
+	if id == welcomeTabID {
+		return
+	}
+	list := a.tabs.Peek()
+	var next []*Tab
+	found := -1
+	for i, t := range list {
+		if t.ID == id {
+			found = i
+			continue
+		}
+		next = append(next, t)
+	}
+	if found < 0 {
+		return
+	}
+	a.tabs.Set(next)
+	if a.activeID.Peek() == id {
+		if len(next) > 0 {
+			idx := found
+			if idx >= len(next) {
+				idx = len(next) - 1
+			}
+			a.setActive(next[idx].ID)
+		} else {
+			a.setActive(welcomeTabID)
+		}
+	}
+	a.persistTabs()
+}
+
+func (a *App) persistTabs() {
+	if a.store == nil {
+		return
+	}
+	var paths []string
+	for _, t := range a.tabs.Peek() {
+		paths = append(paths, t.Path)
+	}
+	active := a.activeID.Peek()
+	if active == welcomeTabID {
+		active = ""
+	}
+	_ = a.store.SaveOpenTabs(paths, active)
+}
+
+func (a *App) toast(msg string) {
+	if a.ctx != nil {
+		a.ctx.Toast(msg)
+	}
+}
+
+func (a *App) toastErr(err error) {
+	if err == nil {
+		return
+	}
+	a.toast(err.Error())
+}
+
+func (a *App) ui(fn func()) {
+	if a.win != nil {
+		a.win.Update(fn)
+	}
+}
+
+// withBusy 在后台执行 task，期间显示全局遮罩；结束后在主线程收尾。
+func (a *App) withBusy(msg string, task func(), done func()) {
+	a.busyMsg.Set(msg)
+	a.busy.Set(true)
+	go func() {
+		defer func() { recover() }()
+		task()
+		a.ui(func() {
+			a.busy.Set(false)
+			if done != nil {
+				done()
+			}
+		})
+	}()
+}
+
+func (a *App) showError(err error) {
+	if err == nil {
+		return
+	}
+	a.errorText.Set(err.Error())
+	a.dialogError.Set(true)
+}
+
+func (a *App) hasRemote(t *Tab) bool {
+	for _, r := range t.Remotes.Peek() {
+		if strings.TrimSpace(r.URL) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) currentBranch(t *Tab) string {
+	return t.Repo.Peek().CurrentBranch
+}
+
+// hasPendingSubmit 与参考实现一致：工作区有改动，或当前分支与远程不一致。
+func hasPendingSubmit(repo models.RepoInfo, st models.WorkingTreeStatus, branches []models.BranchInfo) bool {
+	if repo.IsDirty || len(st.Conflicts) > 0 || len(st.Staged) > 0 || len(st.Unstaged) > 0 || len(st.Untracked) > 0 {
+		return true
+	}
+	for _, b := range branches {
+		if b.IsCurrent && (b.Ahead > 0 || b.Behind > 0) {
+			return true
+		}
+	}
+	return false
+}
+
+func pendingReasons(repo models.RepoInfo, st models.WorkingTreeStatus, branches []models.BranchInfo) string {
+	var out []string
+	if len(st.Conflicts) > 0 {
+		out = append(out, fmt.Sprintf("有 %d 个冲突文件", len(st.Conflicts)))
+	}
+	if n := len(st.Staged) + len(st.Unstaged) + len(st.Untracked); n > 0 {
+		out = append(out, fmt.Sprintf("有 %d 个文件未提交", n))
+	}
+	for _, b := range branches {
+		if b.IsCurrent {
+			if b.Ahead > 0 {
+				out = append(out, fmt.Sprintf("有 %d 个提交未推送", b.Ahead))
+			}
+			if b.Behind > 0 {
+				out = append(out, fmt.Sprintf("远程有 %d 个提交未拉取", b.Behind))
+			}
+		}
+	}
+	return strings.Join(out, "；")
+}
+
+func stagedChangeCount(st models.WorkingTreeStatus) int {
+	n := len(st.Staged)
+	for _, f := range st.Unstaged {
+		if f.PartiallyStaged {
+			n++
+		}
+	}
+	return n
+}
+
+func changeCount(st models.WorkingTreeStatus) int {
+	set := map[string]struct{}{}
+	for _, list := range [][]models.FileChange{st.Staged, st.Unstaged, st.Untracked, st.Conflicts} {
+		for _, f := range list {
+			set[f.Path] = struct{}{}
+		}
+	}
+	return len(set)
+}
+
+func sortedAuthors(list []models.AuthorInfo) []models.AuthorInfo {
+	out := append([]models.AuthorInfo(nil), list...)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Email < out[j].Email
+	})
+	return out
+}
+
+// authorNameOf 是提交人选项 "Name|Email" 的显示名。
+func authorNameOf(v string) string {
+	if i := strings.LastIndex(v, "|"); i >= 0 {
+		return v[:i]
+	}
+	return v
+}
+
+func fileStatusText(status string) string {
+	switch status {
+	case "modified":
+		return "M"
+	case "added":
+		return "A"
+	case "deleted":
+		return "D"
+	case "renamed":
+		return "R"
+	case "copied":
+		return "C"
+	case "conflict":
+		return "!"
+	case "untracked":
+		return "?"
+	default:
+		return "?"
+	}
+}
+
+func fileStatusLabel(status string) string {
+	switch status {
+	case "modified":
+		return "已修改"
+	case "added":
+		return "已添加"
+	case "deleted":
+		return "已删除"
+	case "renamed":
+		return "已重命名"
+	case "copied":
+		return "已复制"
+	case "conflict":
+		return "冲突"
+	case "untracked":
+		return "未跟踪"
+	default:
+		return "已变更"
+	}
+}
+
+var (
+	graphColors = []s.Color{
+		s.Hex("#22b8a8"), s.Hex("#3b82f6"), s.Hex("#f59e0b"), s.Hex("#ef4444"),
+		s.Hex("#8b5cf6"), s.Hex("#ec4899"), s.Hex("#14b8a6"), s.Hex("#6366f1"),
+	}
+	// 每位作者三种颜色：底色、边框、文字。亮色用浅底深字，暗色换成半透明
+	// 强调色 + 亮字，避免暗色主题里出现整片刺眼的白底胶囊。
+	authorPalettes = [][3]s.Color{
+		{s.LightDark(s.Hex("#eff6ff"), s.RGBA(59, 130, 246, 0.18)),
+			s.LightDark(s.Hex("#bfdbfe"), s.RGBA(96, 165, 250, 0.36)),
+			s.LightDark(s.Hex("#1d4ed8"), s.Hex("#93c5fd"))},
+		{s.LightDark(s.Hex("#eef2ff"), s.RGBA(99, 102, 241, 0.18)),
+			s.LightDark(s.Hex("#c7d2fe"), s.RGBA(129, 140, 248, 0.36)),
+			s.LightDark(s.Hex("#4338ca"), s.Hex("#a5b4fc"))},
+		{s.LightDark(s.Hex("#f5f3ff"), s.RGBA(139, 92, 246, 0.18)),
+			s.LightDark(s.Hex("#ddd6fe"), s.RGBA(167, 139, 250, 0.36)),
+			s.LightDark(s.Hex("#6d28d9"), s.Hex("#c4b5fd"))},
+		{s.LightDark(s.Hex("#fdf4ff"), s.RGBA(217, 70, 239, 0.16)),
+			s.LightDark(s.Hex("#f5d0fe"), s.RGBA(232, 121, 249, 0.34)),
+			s.LightDark(s.Hex("#a21caf"), s.Hex("#f0abfc"))},
+		{s.LightDark(s.Hex("#fff1f2"), s.RGBA(244, 63, 94, 0.16)),
+			s.LightDark(s.Hex("#fecdd3"), s.RGBA(251, 113, 133, 0.34)),
+			s.LightDark(s.Hex("#be123c"), s.Hex("#fda4af"))},
+		{s.LightDark(s.Hex("#fff7ed"), s.RGBA(249, 115, 22, 0.16)),
+			s.LightDark(s.Hex("#fed7aa"), s.RGBA(251, 146, 60, 0.34)),
+			s.LightDark(s.Hex("#c2410c"), s.Hex("#fdba74"))},
+		{s.LightDark(s.Hex("#fffbeb"), s.RGBA(245, 158, 11, 0.16)),
+			s.LightDark(s.Hex("#fde68a"), s.RGBA(251, 191, 36, 0.34)),
+			s.LightDark(s.Hex("#b45309"), s.Hex("#fcd34d"))},
+		{s.LightDark(s.Hex("#ecfdf5"), s.RGBA(16, 185, 129, 0.16)),
+			s.LightDark(s.Hex("#a7f3d0"), s.RGBA(52, 211, 153, 0.34)),
+			s.LightDark(s.Hex("#047857"), s.Hex("#6ee7b7"))},
+		{s.LightDark(s.Hex("#f0fdf4"), s.RGBA(34, 197, 94, 0.16)),
+			s.LightDark(s.Hex("#bbf7d0"), s.RGBA(74, 222, 128, 0.34)),
+			s.LightDark(s.Hex("#15803d"), s.Hex("#86efac"))},
+		{s.LightDark(s.Hex("#f0f9ff"), s.RGBA(14, 165, 233, 0.16)),
+			s.LightDark(s.Hex("#bae6fd"), s.RGBA(56, 189, 248, 0.34)),
+			s.LightDark(s.Hex("#0369a1"), s.Hex("#7dd3fc"))},
+		{s.LightDark(s.Hex("#ecfeff"), s.RGBA(6, 182, 212, 0.16)),
+			s.LightDark(s.Hex("#a5f3fc"), s.RGBA(34, 211, 238, 0.34)),
+			s.LightDark(s.Hex("#0e7490"), s.Hex("#67e8f9"))},
+		{s.LightDark(s.Hex("#f8fafc"), s.RGBA(148, 163, 184, 0.14)),
+			s.LightDark(s.Hex("#cbd5e1"), s.RGBA(148, 163, 184, 0.30)),
+			s.LightDark(s.Hex("#475569"), s.Hex("#cbd5e1"))},
+	}
+	currentUserPalette = [3]s.Color{s.Hex("#22b8a8"), s.Hex("#1da396"), s.Hex("#ffffff")}
+)
+
+func authorPalette(name, email string, user models.GitUserInfo) [3]s.Color {
+	normalize := func(v string) string {
+		return strings.ToLower(strings.Trim(strings.TrimSpace(v), "\""))
+	}
+	if user.Email != "" || user.Name != "" {
+		ue, un, ae, an := normalize(user.Email), normalize(user.Name), normalize(email), normalize(name)
+		if ue != "" && ue == ae || un != "" && un == an {
+			return currentUserPalette
+		}
+	}
+	key := strings.ToLower(strings.TrimSpace(email))
+	if key == "" {
+		key = strings.ToLower(strings.TrimSpace(name))
+	}
+	var hash uint32
+	for _, r := range key {
+		hash = hash*31 + uint32(r)
+	}
+	return authorPalettes[int(hash%uint32(len(authorPalettes)))]
+}
+
+func shortDate(s string) string {
+	if len(s) >= 16 {
+		return s[:16]
+	}
+	return s
+}
+
+func branchDisplayName(name string) string {
+	name = strings.TrimPrefix(name, "remotes/")
+	name = strings.TrimPrefix(name, "refs/remotes/")
+	name = strings.TrimPrefix(name, "refs/heads/")
+	name = strings.TrimPrefix(name, "refs/tags/")
+	return name
+}
+
+func formatRefLabel(ref string) string {
+	ref = strings.TrimPrefix(ref, "HEAD -> ")
+	ref = strings.TrimPrefix(ref, "tag: ")
+	return branchDisplayName(ref)
+}
+
+// fileChangeRow 是文件列表中的一行。
+type fileChangeRow struct {
+	File   models.FileChange
+	Staged bool
+}
+
+func (a *App) setTabStatus(t *Tab, snap models.RepoTabSnapshot) {
+	t.Repo.Set(snap.Repo)
+	t.Status.Set(snap.Status)
+	if snap.Branches != nil {
+		t.Branches.Set(snap.Branches)
+	}
+	if snap.Commits != nil {
+		t.Commits.Set(snap.Commits)
+		t.LogMore.Set(len(snap.Commits) >= t.LogLimit.Peek())
+	}
+	if snap.Remotes != nil {
+		t.Remotes.Set(snap.Remotes)
+	}
+	if snap.Tags != nil {
+		t.Tags.Set(snap.Tags)
+	}
+	t.Error.Set(snap.Error)
+	t.FetchError.Set(snap.FetchError)
+	t.SyncError.Set(snap.SyncError)
+}
+
+func (a *App) refreshTabAsync(t *Tab, includeDetails, autoSync bool, done func()) {
+	if t == nil {
+		return
+	}
+	if t.Loading.Peek() {
+		if done != nil {
+			go func() { a.ui(done) }()
+		}
+		return
+	}
+	t.Loading.Set(true)
+	t.Progress.Set(5)
+	a.ui(func() {})
+	go func() {
+		defer func() {
+			a.ui(func() {
+				t.Loading.Set(false)
+				t.Progress.Set(0)
+				if done != nil {
+					done()
+				}
+			})
+		}()
+		snap := refreshSnapshot(t.Path, includeDetails, autoSync, t.LogLimit.Peek())
+		a.ui(func() {
+			a.setTabStatus(t, snap)
+			if includeDetails && snap.Error == "" && len(t.Tags.Peek()) > 0 && len(t.Remotes.Peek()) > 0 {
+				a.enrichTagRemotes(t)
+			}
+		})
+	}()
+}
+
+// enrichTagRemotes 异步读取远端标签索引，补全每个标签所在远程；失败不影响主流程。
+func (a *App) enrichTagRemotes(t *Tab) {
+	go func() {
+		index, err := gitpkg.GetRemoteTagIndex(t.Path)
+		if err != nil {
+			return
+		}
+		a.ui(func() {
+			cur := t.Tags.Peek()
+			if len(cur) == 0 {
+				return
+			}
+			next := make([]models.TagInfo, len(cur))
+			copy(next, cur)
+			for i := range next {
+				next[i].Remotes = index[next[i].Name]
+			}
+			t.Tags.Set(next)
+		})
+	}()
+}
+
+func (a *App) refreshLocalAsync(t *Tab, done func()) {
+	if t == nil {
+		return
+	}
+	if t.Loading.Peek() {
+		return
+	}
+	t.Loading.Set(true)
+	go func() {
+		defer a.ui(func() { t.Loading.Set(false) })
+		snap := refreshSnapshotLocal(t.Path, true, t.LogLimit.Peek())
+		a.ui(func() { a.setTabStatus(t, snap) })
+	}()
+}
+
+func (a *App) refreshAllTabs() {
+	tabs := a.tabs.Peek()
+	if len(tabs) == 0 {
+		return
+	}
+	a.batchProg.Set(batchProgress{Active: true, Total: len(tabs)})
+	go func() {
+		type outcome struct {
+			tab  *Tab
+			snap models.RepoTabSnapshot
+		}
+		results := make([]outcome, 0, len(tabs))
+		for i, t := range tabs {
+			a.ui(func() { a.batchProg.Set(batchProgress{Active: true, Current: i, Total: len(tabs), Name: t.Name}) })
+			snap := refreshSnapshot(t.Path, t.ID == a.activeID.Peek(), true, t.LogLimit.Peek())
+			results = append(results, outcome{tab: t, snap: snap})
+		}
+		a.ui(func() {
+			res := &batchResult{}
+			for _, r := range results {
+				a.setTabStatus(r.tab, r.snap)
+				fail := func(list *[]batchFailure, msg string) {
+					*list = append(*list, batchFailure{Repo: r.tab.Name, Message: msg})
+				}
+				if r.snap.Error != "" {
+					fail(&res.RefreshFailed, r.snap.Error)
+					continue
+				}
+				if r.snap.FetchError != "" {
+					fail(&res.FetchFailed, r.snap.FetchError)
+				}
+				if r.snap.SyncError != "" {
+					fail(&res.SyncFailed, r.snap.SyncError)
+				}
+				if hasPendingSubmit(r.snap.Repo, r.snap.Status, r.snap.Branches) {
+					msg := pendingReasons(r.snap.Repo, r.snap.Status, r.snap.Branches)
+					if msg != "" {
+						fail(&res.Inconsistent, msg)
+					}
+				}
+			}
+			a.batchProg.Set(batchProgress{})
+			if len(res.RefreshFailed)+len(res.FetchFailed)+len(res.SyncFailed)+len(res.Inconsistent) > 0 {
+				a.batchResults.Set(res)
+				a.dialogBatchResult.Set(true)
+			} else {
+				a.toast("所有仓库已是最新")
+			}
+		})
+	}()
+}
+
+func (a *App) autoRefresh() {
+	tabs := a.tabs.Peek()
+	if len(tabs) == 0 {
+		return
+	}
+	if a.busy.Peek() || a.batchProg.Peek().Active {
+		return
+	}
+	active := a.activeID.Peek()
+	go func() {
+		for _, t := range tabs {
+			snap := refreshSnapshotLocal(t.Path, t.ID == active, t.LogLimit.Peek())
+			a.ui(func() { a.setTabStatus(t, snap) })
+		}
+	}()
+}
+
+// syncTheme 按设置切换窗口主题，颜色取自参考项目 global.css / theme.ts。
+func (a *App) syncTheme() {
+	if a.ctx == nil {
+		return
+	}
+	settings := a.settings.Peek()
+	if settings.Theme == "dark" {
+		t := *ui.DarkTheme()
+		t.Background = s.Hex("#0f172a")
+		t.Surface = s.Hex("#1e293b")
+		t.SurfaceHover = s.RGBA(45, 212, 191, 0.08)
+		t.SurfacePressed = s.RGBA(45, 212, 191, 0.12)
+		t.Border = s.Hex("#334155")
+		t.BorderStrong = s.Hex("#475569")
+		t.Text = s.Hex("#f1f5f9")
+		t.TextMuted = s.Hex("#94a3b8")
+		t.Accent = s.Hex("#2dd4bf")
+		t.AccentHover = s.Hex("#22b8a8")
+		t.AccentPressed = s.Hex("#1da396")
+		t.AccentText = s.Hex("#ffffff")
+		t.Danger = s.Hex("#f87171")
+		t.Warning = s.Hex("#fbbf24")
+		t.Success = s.Hex("#4ade80")
+		t.Selection = s.RGBA(45, 212, 191, 0.28)
+		t.Focus = s.RGBA(45, 212, 191, 0.55)
+		t.Radius = 8
+		t.FontSize = 13
+		a.ctx.SetTheme(&t)
+		return
+	}
+	t := *ui.LightTheme()
+	t.Background = s.Hex("#f5f7fa")
+	t.Surface = s.Hex("#ffffff")
+	t.SurfaceHover = s.RGBA(34, 184, 168, 0.06)
+	t.SurfacePressed = s.RGBA(34, 184, 168, 0.10)
+	t.Border = s.Hex("#e4e9f0")
+	t.BorderStrong = s.Hex("#cbd5e1")
+	t.Text = s.Hex("#1e293b")
+	t.TextMuted = s.Hex("#64748b")
+	t.Accent = s.Hex("#22b8a8")
+	t.AccentHover = s.Hex("#1da396")
+	t.AccentPressed = s.Hex("#189688")
+	t.AccentText = s.Hex("#ffffff")
+	t.Danger = s.Hex("#ef4444")
+	t.Warning = s.Hex("#f59e0b")
+	t.Success = s.Hex("#22c55e")
+	t.Selection = s.RGBA(34, 184, 168, 0.28)
+	t.Focus = s.RGBA(34, 184, 168, 0.55)
+	t.Radius = 8
+	t.FontSize = 13
+	a.ctx.SetTheme(&t)
+}
+
+func (a *App) applySettings(settings models.AppSettings) {
+	settings = models.NormalizeAppSettings(settings)
+	a.settings.Set(settings)
+	gitpkg.SetAppDefaultMainBranch(settings.DefaultMainBranch)
+	a.syncTheme()
+}
+
+func (a *App) loadSettings() {
+	settings := models.NormalizeAppSettings(models.AppSettings{})
+	if a.store != nil {
+		theme, editor, interval, branch := a.store.GetAppSettings()
+		settings = models.NormalizeAppSettings(models.AppSettings{
+			Theme: theme, DefaultEditor: editor,
+			AutoRefreshIntervalSec: interval, DefaultMainBranch: branch,
+		})
+	}
+	settings.GitGlobalInitDefaultBranch = gitpkg.GetGlobalInitDefaultBranch()
+	a.applySettings(settings)
+}

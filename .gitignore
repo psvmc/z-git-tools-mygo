@@ -1,0 +1,36 @@
+# --- 构建产物 ---
+# go build 产出的可执行文件（Windows/Linux/macOS）
+/z-git-tools-mygo
+/z-git-tools-mygo.exe
+
+# --- Go ---
+*.exe
+*.test
+*.out
+*.syso
+
+# --- 临时测试脚本与截图（按约定放在根目录 _tmp）---
+/_tmp/
+probe_test.go
+*_probe_test.go
+
+# --- IDE ---
+.idea/
+.vscode/
+# CodeBuddy 等本地 Agent 工作区数据
+.codebuddy/
+*.swp
+*.swo
+*~
+
+# --- 系统文件 ---
+.DS_Store
+Thumbs.db
+
+# --- 环境变量 ---
+.env
+.env.local
+.env.*.local
+
+# --- 日志 ---
+*.log

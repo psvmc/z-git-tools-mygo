@@ -1,0 +1,644 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/z-git-tools/mygo/internal/models"
+)
+
+func (a *App) workspaceView(t *Tab) {
+	ui.Column().Style(workspaceRoot).Children(func() {
+		a.progressBar(t)
+		a.toolbarView(t)
+		a.workspaceNotice(t)
+		ui.Row().Style(workspaceBody).Children(func() {
+			a.sidebarView(t)
+			ui.Column().Style(contentPane).Children(func() {
+				ui.DynamicOn(func() string { return t.View.Get() }, func(view string) {
+					if view == "history" {
+						a.historyView(t)
+						return
+					}
+					a.statusView(t)
+				})
+			})
+		})
+	})
+}
+
+func (a *App) toolbarView(t *Tab) {
+	ui.Row().Style(toolbarStyle).Children(func() {
+		disabled := func() bool { return a.busy.Get() }
+
+		push := toneButton("推送", tonePush, iconPush)
+		push.Disabled(disabled)
+		push.OnClick(func() {
+			if len(t.Remotes.Get()) == 0 {
+				a.openRemoteSettings(t)
+				return
+			}
+			a.openPushDialog(t)
+		})
+
+		fetch := toneButton("获取", toneFetch, iconFetch)
+		fetch.Disabled(disabled)
+		fetch.OnClick(func() { a.doFetch(t) })
+
+		pull := toneButton("拉取", tonePull, iconPull)
+		pull.Disabled(disabled)
+		pull.OnClick(func() { a.doPull(t) })
+
+		branch := toneButton("分支", toneBranch, iconBranch)
+		branch.Disabled(disabled)
+		branch.OnClick(func() { a.openCreateBranch(t, "") })
+
+		discard := toneButton("丢弃", toneDanger, iconTrash)
+		discard.Disabled(disabled)
+		discard.OnClick(func() { a.openDiscardDialog(t) })
+
+		ui.Spacer()
+
+		gitUser := toneButton("用户信息", toneSoft, iconUser)
+		gitUser.Disabled(disabled)
+		gitUser.OnClick(func() { a.openGitUserDialog(t) })
+
+		logBtn := toneButton("提交日志", toneLog, iconDoc)
+		logBtn.Style(s.MinWidth(96), s.FontWeight(s.Semibold))
+		logBtn.Disabled(disabled)
+		logBtn.Tooltip("按提交人和时间区间查看提交消息")
+		logBtn.OnClick(func() { a.openCommitLog(t) })
+
+		ui.Box().Style(toolbarDivider)
+		iconBtn(iconRefresh, "刷新", func() { a.refreshActive(true) })
+		iconBtn(iconFolder, "打开项目文件夹", func() { a.openInFolder(t) })
+		iconBtn(iconKey, "Git 凭据", func() { a.openCredentialDialogForActive() })
+		iconBtn(iconSettings, "仓库设置", func() { a.openRemoteSettings(t) })
+	})
+}
+
+func iconBtn(icon *ui.SVG, tip string, fn func()) {
+	b := ui.Row().Style(toolbarIconBtn).Label(tip).Tooltip(tip).Children(func() {
+		ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(colSecondary))
+	})
+	b.OnClick(fn)
+}
+
+func (a *App) workspaceNotice(t *Tab) {
+	ui.Show(func() bool {
+		return t.Error.Get() != "" || t.FetchError.Get() != "" || t.SyncError.Get() != ""
+	}, func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(6, 12),
+			s.Background(colWarnBg)).Children(func() {
+			ui.Text(func() string {
+				switch {
+				case t.Error.Get() != "":
+					return t.Error.Get()
+				case t.FetchError.Get() != "":
+					return "获取失败：" + t.FetchError.Get()
+				default:
+					return "自动同步失败：" + t.SyncError.Get()
+				}
+			}).Style(s.FontSize(12), s.TextColor(colWarnText), s.MaxLines(2))
+			ui.Spacer()
+			ui.Button("重试").Style(s.Height(24), s.FontSize(12)).OnClick(func() { a.retryActive() })
+		})
+	})
+}
+
+func (a *App) sidebarView(t *Tab) {
+	ui.Column().Style(sideStyle).Children(func() {
+		ui.Text("工作区").Style(sideSectionTitle)
+
+		ui.Row().Style(sideMenuRow).
+			Checked(func() bool { return t.View.Get() == "status" }).
+			Children(func() {
+				ui.Icon(iconStatus).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
+					if t.View.Get() == "status" {
+						return s.Palette.Accent
+					}
+					return colMuted
+				}))
+				ui.Text("文件状态")
+				ui.Spacer()
+				ui.Show(func() bool { return changeCount(t.Status.Get()) > 0 }, func() {
+					ui.Row().Style(
+						s.Height(18), s.Padding(0, 6), s.Radius(6), s.Align(s.Center),
+						s.Background(colWarnBg), s.TextColor(colWarnText),
+						s.FontSize(11), s.FontWeight(s.Semibold),
+					).Children(func() {
+						ui.Text(func() string { return fmt.Sprint(changeCount(t.Status.Get())) })
+					})
+				})
+			}).OnClick(func() { t.View.Set("status") })
+
+		ui.Row().Style(sideMenuRow).
+			Checked(func() bool { return t.View.Get() == "history" }).
+			Children(func() {
+				ui.Icon(iconHistory).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
+					if t.View.Get() == "history" {
+						return s.Palette.Accent
+					}
+					return colMuted
+				}))
+				ui.Text("历史记录")
+			}).OnClick(func() { t.View.Set("history") })
+
+		ui.Column().Style(sideFilterBox).Children(func() {
+			ui.TextInput(t.Filter).Placeholder("筛选分支/标签...").
+				Style(s.Width(s.Fill), s.Height(28), s.FontSize(12), s.Radius(8))
+		})
+
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Gap(2), s.Padding(6, 8)).Children(func() {
+				ui.Collapsible("分支", t.ExpandedBranches, func() {
+					ui.For(func() []models.BranchInfo {
+						return filterBranches(t.Branches.Get(), t.Filter.Get(), false)
+					}, func(b models.BranchInfo) string { return b.Name }, func(b models.BranchInfo) {
+						a.branchRow(t, b)
+					})
+				})
+				ui.Collapsible("标签", t.ExpandedTags, func() {
+					ui.For(func() []models.TagInfo {
+						return filterTags(t.Tags.Get(), t.Filter.Get())
+					}, func(tag models.TagInfo) string { return tag.Name }, func(tag models.TagInfo) {
+						a.tagRow(t, tag)
+					})
+				})
+				ui.Collapsible("远程", t.ExpandedRemotes, func() {
+					ui.For(func() []models.RemoteInfo {
+						return t.Remotes.Get()
+					}, func(r models.RemoteInfo) string { return r.Name }, func(r models.RemoteInfo) {
+						ui.Row().Style(sideRow).Children(func() {
+							ui.Text(r.Name).Style(s.FontSize(12), s.TextColor(colMuted), s.SingleLine(true), s.Grow(1))
+						})
+					})
+					ui.For(func() []models.BranchInfo {
+						return filterBranches(t.Branches.Get(), t.Filter.Get(), true)
+					}, func(b models.BranchInfo) string { return b.Name }, func(b models.BranchInfo) {
+						a.branchRow(t, b)
+					})
+				})
+			})
+		})
+	})
+}
+
+func filterBranches(list []models.BranchInfo, filter string, remote bool) []models.BranchInfo {
+	q := strings.ToLower(strings.TrimSpace(filter))
+	var out []models.BranchInfo
+	for _, b := range list {
+		if b.IsRemote != remote {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(branchDisplayName(b.Name)), q) {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+func filterTags(list []models.TagInfo, filter string) []models.TagInfo {
+	q := strings.ToLower(strings.TrimSpace(filter))
+	var out []models.TagInfo
+	for _, tag := range list {
+		if q != "" && !strings.Contains(strings.ToLower(tag.Name), q) {
+			continue
+		}
+		out = append(out, tag)
+	}
+	return out
+}
+
+func (a *App) branchRow(t *Tab, b models.BranchInfo) {
+	label := branchDisplayName(b.Name)
+	var cancel func()
+	row := ui.Row().Style(sideRow).
+		Checked(func() bool { return b.IsCurrent }).
+		Children(func() {
+			ui.Icon(iconBranch).Style(s.Width(13), s.Height(13),
+				s.TextColor(func() s.Color {
+					if b.IsCurrent {
+						return s.Palette.Accent
+					}
+					return colMuted
+				}))
+			ui.Text(label).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+			ui.Show(func() bool { return b.Ahead > 0 }, func() {
+				tonePill(fmt.Sprintf("↑%d", b.Ahead), buttonTone{
+					bg: colInfoBg, border: colInfoBg, text: colInfoText, textHover: colInfoText,
+				})
+			})
+			ui.Show(func() bool { return b.Behind > 0 }, func() {
+				tonePill(fmt.Sprintf("↓%d", b.Behind), buttonTone{
+					bg: colWarnBg, border: colWarnBg, text: colWarnText, textHover: colWarnText,
+				})
+			})
+		})
+	row.Tooltip(func() string {
+		if b.Upstream != "" {
+			return b.Name + "  →  " + b.Upstream
+		}
+		return b.Name
+	})
+	row.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind != ui.PointerPress {
+			return
+		}
+		if ev.Clicks == 1 {
+			if cancel != nil {
+				cancel()
+			}
+			cancel = ui.Current().After(250*time.Millisecond, func() {
+				a.locateRef(t, label, "")
+			})
+			return
+		}
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		a.checkoutBranch(t, b.Name)
+	})
+	row.ContextMenu(func(m *ui.Menu) {
+		if !b.IsRemote {
+			m.Item("切换到此分支").OnClick(func() { a.checkoutBranch(t, b.Name) })
+			m.Separator()
+			m.Item("重命名…").OnClick(func() { a.openRenameBranch(t, b.Name) })
+			m.Item("删除分支…").Disabled(b.IsCurrent).Danger().OnClick(func() { a.confirmDeleteBranch(t, b.Name) })
+			return
+		}
+		m.Item("切换到此分支").OnClick(func() { a.checkoutBranch(t, b.Name) })
+		m.Separator()
+		m.Item("删除远程分支…").Disabled(strings.HasSuffix(b.Name, "/HEAD")).
+			OnClick(func() { a.confirmDeleteRemoteBranch(t, b.Name) })
+	})
+}
+
+func (a *App) tagRow(t *Tab, tag models.TagInfo) {
+	var cancel func()
+	row := ui.Row().Style(sideRow).Children(func() {
+		ui.Icon(iconTag).Style(s.Width(13), s.Height(13), s.TextColor(s.Hex("#f59e0b")))
+		ui.Text(tag.Name).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+		ui.Show(func() bool { return len(tag.Remotes) > 0 }, func() {
+			ui.Text("远程").Style(s.FontSize(10), s.Padding(0, 5), s.Radius(6),
+				s.Background(colInfoBg), s.TextColor(colInfoText))
+		})
+	})
+	row.Tooltip(func() string {
+		if tag.Message != "" {
+			return tag.Name + "：" + tag.Message
+		}
+		return tag.Name + "：" + tag.Hash
+	})
+	row.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind != ui.PointerPress || ev.Clicks != 1 {
+			return
+		}
+		if cancel != nil {
+			cancel()
+		}
+		cancel = ui.Current().After(250*time.Millisecond, func() {
+			a.locateRef(t, tag.Name, tag.Hash)
+		})
+	})
+	row.ContextMenu(func(m *ui.Menu) {
+		m.Item("在历史中定位").OnClick(func() { a.locateRef(t, tag.Name, tag.Hash) })
+		m.Separator()
+		m.Item("推送标签").Disabled(len(t.Remotes.Peek()) == 0).OnClick(func() { a.pushTag(t, tag.Name) })
+		m.Item("删除标签…").Danger().OnClick(func() { a.openDeleteTag(t, tag.Name) })
+	})
+}
+
+func (a *App) locateRef(t *Tab, name, hash string) {
+	t.View.Set("history")
+	t.Filter.Set("")
+	if hash == "" {
+		for _, c := range t.Commits.Peek() {
+			for _, ref := range c.Refs {
+				label := formatRefLabel(ref)
+				if label == name || strings.HasSuffix(label, "/"+name) || strings.HasSuffix(name, "/"+label) {
+					hash = c.Hash
+					break
+				}
+			}
+			if hash != "" {
+				break
+			}
+		}
+	}
+	if hash == "" {
+		for _, tag := range t.Tags.Peek() {
+			if tag.Name == name {
+				hash = tag.Hash
+				break
+			}
+		}
+	}
+	if hash == "" {
+		a.toast("未在历史记录中找到对应位置")
+		return
+	}
+	// 标签给的是短哈希（注解标签还可能是 tag 对象哈希），这里换成完整提交哈希。
+	if full := resolveCommitHash(t.Commits.Peek(), hash); full != "" {
+		hash = full
+	}
+	// 目标提交可能还在首屏之外：历史视图会按需追加分页，找到后滚动并选中。
+	t.SelectedCommit.Set(hash)
+	t.Locate.Set("")
+	t.Locate.Set(hash)
+}
+
+// resolveCommitHash 在已加载的提交里按完整哈希或短哈希前缀找到完整哈希。
+func resolveCommitHash(commits []models.CommitInfo, hash string) string {
+	if hash == "" {
+		return ""
+	}
+	for _, c := range commits {
+		if c.Hash == hash {
+			return c.Hash
+		}
+	}
+	for _, c := range commits {
+		if strings.HasPrefix(c.Hash, hash) {
+			return c.Hash
+		}
+	}
+	return ""
+}
+
+// commitLoaded 报告 hash（完整或短哈希）是否在当前已加载的提交列表里。
+func commitLoaded(t *Tab, hash string) bool {
+	return resolveCommitHash(t.Commits.Peek(), hash) != ""
+}
+
+func (a *App) statusView(t *Tab) {
+	ui.Column().Style(panelStyle).Children(func() {
+		files := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+		files.Children(func() {
+			a.fileSection(t, "已暂存", func() []fileChangeRow {
+				var out []fileChangeRow
+				for _, f := range t.Status.Get().Staged {
+					out = append(out, fileChangeRow{File: f, Staged: true})
+				}
+				return out
+			}, "暂无已暂存文件", "全部取消", "取消暂存", toneWarn, toneWarn,
+				func(bool) { a.unstageSelectedOrAll(t, true) }, func(bool) { a.unstageSelectedOrAll(t, false) })
+
+			a.fileSection(t, "待暂存", func() []fileChangeRow {
+				st := t.Status.Get()
+				var out []fileChangeRow
+				for _, f := range st.Unstaged {
+					out = append(out, fileChangeRow{File: f, Staged: false})
+				}
+				for _, f := range st.Untracked {
+					out = append(out, fileChangeRow{File: f, Staged: false})
+				}
+				return out
+			}, "工作区干净", "全部暂存", "暂存选中", toneSoft, toneStage,
+				func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
+
+			ui.Show(func() bool { return len(t.Status.Get().Conflicts) > 0 }, func() {
+				a.fileSection(t, "冲突", func() []fileChangeRow {
+					var out []fileChangeRow
+					for _, f := range t.Status.Get().Conflicts {
+						out = append(out, fileChangeRow{File: f, Staged: false})
+					}
+					return out
+				}, "", "全部暂存", "暂存选中", toneSoft, toneStage,
+					func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
+			})
+		})
+		a.commitPanel(t)
+	})
+}
+
+func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, empty,
+	allLabel, selLabel string, allTone, selTone buttonTone,
+	allFn, selFn func(bool)) {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colBorderLight)).Children(func() {
+		ui.Row().Style(panelHeader).Children(func() {
+			ui.Text(title).Style(panelTitle,
+				s.TextColor(func() s.Color {
+					if title == "冲突" {
+						return s.Palette.Danger
+					}
+					return colSecondary
+				}))
+			ui.Row().Style(countBadge).Children(func() {
+				ui.Text(func() string { return fmt.Sprint(len(list())) })
+			})
+			ui.Spacer()
+			all := toneMiniButton(allLabel, allTone)
+			all.Disabled(func() bool { return len(list()) == 0 })
+			all.OnClick(func() { allFn(true) })
+			sel := toneMiniButton(selLabel, selTone)
+			sel.Disabled(func() bool {
+				sel := t.Selected.Get()
+				for _, r := range list() {
+					if sel[r.File.Path] {
+						return false
+					}
+				}
+				return true
+			})
+			sel.OnClick(func() { selFn(false) })
+		})
+		if title == "冲突" {
+			ui.Text("双击打开编辑器；解决冲突后必须暂存，再提交完成合并").
+				Style(s.FontSize(11), s.TextColor(colSecondary), s.Padding(0, 12, 6, 12),
+					s.Background(colSidebar))
+		}
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Gap(0), s.Padding(4, 0)).Children(func() {
+				ui.Show(func() bool { return len(list()) == 0 }, func() {
+					ui.Column().Style(s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center),
+						s.Gap(8), s.Padding(28, 12)).Children(func() {
+						ui.Icon(iconCheck).Style(s.Width(22), s.Height(22), s.TextColor(colMuted))
+						ui.Text(empty).Style(s.FontSize(12), s.TextColor(colMuted))
+					})
+				}, func() {
+					ui.For(list, func(r fileChangeRow) string {
+						return fmt.Sprintf("%v|%s|%s|%v", title, r.File.Path, r.File.Status, r.File.PartiallyStaged)
+					}, func(r fileChangeRow) {
+						a.fileRow(t, r)
+					})
+				})
+			})
+		})
+	})
+}
+
+func (a *App) fileRow(t *Tab, r fileChangeRow) {
+	selected := func() bool { return t.Selected.Get()[r.File.Path] }
+	colour := fileStatusColor(r.File.Status)
+	row := ui.Row().Style(fileRowStyle).Checked(selected).Children(func() {
+		ui.Row().Style(fileStatusBox, s.Background(colour.Alpha(0.14)), s.TextColor(colour)).Children(func() {
+			ui.Text(fileStatusText(r.File.Status))
+		})
+		ui.Text(r.File.Path).Style(filePathText, s.Grow(1), s.MinWidth(0))
+		ui.Show(func() bool { return r.File.PartiallyStaged }, func() {
+			ui.Text("部分暂存").Style(s.FontSize(10), s.TextColor(colWarnText))
+		})
+		if r.File.Status == "conflict" {
+			b := toneGhostButton("编辑", toneSoft)
+			b.OnClick(func() { a.openFileInEditor(t, r.File.Path) })
+		} else if r.Staged {
+			b := toneGhostButton("取消暂存", toneWarn)
+			b.OnClick(func() { a.unstageFiles(t, []string{r.File.Path}) })
+		} else {
+			b := toneGhostButton("暂存", toneStage)
+			b.OnClick(func() { a.stageFiles(t, []string{r.File.Path}) })
+		}
+	})
+	row.OnClick(func() { a.toggleFile(t, r.File.Path) })
+	row.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+			if r.File.Status == "conflict" {
+				a.openFileInEditor(t, r.File.Path)
+				return
+			}
+			a.openFileDiff(t, r.File.Path, r.Staged)
+		}
+	})
+	row.Tooltip(r.File.Path)
+	row.ContextMenu(func(m *ui.Menu) {
+		m.Item("查看差异").OnClick(func() { a.openFileDiff(t, r.File.Path, r.Staged) })
+		if !r.Staged {
+			m.Item("暂存").OnClick(func() { a.stageFiles(t, []string{r.File.Path}) })
+			m.Item("丢弃更改…").Danger().OnClick(func() {
+				a.discardPaths(t, []string{r.File.Path})
+			})
+		} else {
+			m.Item("取消暂存").OnClick(func() { a.unstageFiles(t, []string{r.File.Path}) })
+		}
+		m.Separator()
+		m.Item("在编辑器中打开").OnClick(func() { a.openFileInEditor(t, r.File.Path) })
+		m.Item("复制路径").OnClick(func() { a.copyPath(r.File.Path) })
+	})
+}
+
+func fileStatusColor(status string) s.Color {
+	switch status {
+	case "modified":
+		return s.LightDark(s.Hex("#d97706"), s.Hex("#fbbf24"))
+	case "added", "untracked":
+		return s.LightDark(s.Hex("#059669"), s.Hex("#4ade80"))
+	case "deleted", "conflict":
+		return s.LightDark(s.Hex("#dc2626"), s.Hex("#f87171"))
+	case "renamed", "copied":
+		return s.LightDark(s.Hex("#2563eb"), s.Hex("#60a5fa"))
+	default:
+		return colSecondary
+	}
+}
+
+func (a *App) commitPanel(t *Tab) {
+	ui.Column().Style(commitPanelStyle).Children(func() {
+		ui.Row().Style(commitHeader).Children(func() {
+			ui.Text("提交信息").Style(s.FontSize(13), s.FontWeight(s.Semibold))
+			ui.Show(func() bool { return t.Repo.Get().IsMerging }, func() {
+				ui.Text("合并中").Style(statusTag, s.Background(colWarnBg), s.TextColor(colWarnText))
+			})
+			ui.Show(func() bool { return len(t.Status.Get().Conflicts) > 0 }, func() {
+				ui.Text(func() string { return fmt.Sprintf("%d 个冲突待解决", len(t.Status.Get().Conflicts)) }).
+					Style(statusTag, s.Background(colDangerBg), s.TextColor(colDangerText))
+			})
+			ui.Spacer()
+			ui.Text("Ctrl + Enter").Style(s.FontSize(11), s.TextColor(colMuted))
+		})
+		ui.TextArea(t.Draft).Placeholder("描述本次更改...").
+			Style(s.Grow(1), s.Width(s.Fill), s.FontSize(12), s.Padding(8, 10),
+				s.Radius(8), s.BorderWidth(1), s.BorderColor(colBorderLight),
+				s.Background(s.Palette.Surface), s.PlaceholderColor(colMuted)).Disabled(func() bool {
+			// 这里必须用 Get 订阅状态：用 Peek 不会建立绑定，状态异步到达后
+			// 输入框会一直停在初始的禁用态，导致提交信息根本没法输入。
+			st := t.Status.Get()
+			return len(st.Conflicts) > 0 || stagedChangeCount(st) == 0
+		})
+		ui.Row().Style(commitFooter).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center)).Children(func() {
+				ui.Text("已暂存").Style(s.FontSize(12), s.TextColor(colSecondary))
+				ui.Text(func() string {
+					return fmt.Sprint(stagedChangeCount(t.Status.Get()))
+				}).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
+				ui.Text("个文件").Style(s.FontSize(12), s.TextColor(colSecondary))
+				ui.Show(func() bool {
+					n := 0
+					for _, f := range t.Status.Get().Unstaged {
+						if f.PartiallyStaged {
+							n++
+						}
+					}
+					return n > 0
+				}, func() {
+					ui.Text(func() string {
+						n := 0
+						for _, f := range t.Status.Get().Unstaged {
+							if f.PartiallyStaged {
+								n++
+							}
+						}
+						return fmt.Sprintf("，%d 个部分暂存", n)
+					}).Style(s.FontSize(12), s.TextColor(colSecondary))
+				})
+			})
+			ui.Spacer()
+			ui.PrimaryButton("提交").Style(
+				s.Height(30), s.MinWidth(64), s.Radius(7), s.FontSize(12), s.FontWeight(s.Medium),
+			).Disabled(func() bool { return !canCommit(t) }).OnClick(func() { a.commitActive(false) })
+
+			hasRemote := func() bool {
+				for _, r := range t.Remotes.Get() {
+					if strings.TrimSpace(r.URL) != "" {
+						return true
+					}
+				}
+				return false
+			}
+			ui.Show(hasRemote, func() {
+				btn := ui.Button("提交并推送").Style(
+					s.Height(30), s.MinWidth(96), s.Radius(7), s.FontSize(12), s.FontWeight(s.Medium),
+					s.BorderWidth(0), s.TextColor(white),
+					s.Background(s.LightDark(s.Hex("#2563eb"), s.Hex("#2563eb"))),
+					s.Hover(s.Background(s.Hex("#1d4ed8"))),
+					s.Pressed(s.Background(s.Hex("#1e40af"))),
+				)
+				btn.Disabled(func() bool { return !canCommit(t) })
+				btn.OnClick(func() { a.commitActive(true) })
+			})
+		})
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyEnter, func() {
+		if canCommit(t) {
+			a.commitActive(false)
+		}
+	})
+	ui.Watch(func() models.RepoInfo { return t.Repo.Get() }, func(repo, prev models.RepoInfo) {
+		if repo.IsMerging && !prev.IsMerging && strings.TrimSpace(t.Draft.Peek()) == "" &&
+			repo.SuggestedCommitMessage != "" {
+			t.Draft.Set(repo.SuggestedCommitMessage)
+		}
+		if !repo.IsMerging && prev.IsMerging {
+			t.Draft.Set("")
+		}
+	})
+}
+
+// canCommit 判断当前能否提交。这里必须用 Get 读取信号：它会出现在
+// Disabled 之类的绑定里，用 Peek 建不起依赖，按钮会一直停在初始禁用态。
+func canCommit(t *Tab) bool {
+	st := t.Status.Get()
+	if len(st.Conflicts) > 0 || stagedChangeCount(st) == 0 {
+		return false
+	}
+	if strings.TrimSpace(t.Draft.Get()) != "" {
+		return true
+	}
+	return t.Repo.Get().IsMerging
+}

@@ -1,0 +1,200 @@
+package main
+
+import (
+	"fmt"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/z-git-tools/mygo/internal/models"
+)
+
+// svgIcon 解析 24×24 的描边图标，颜色跟随文本。
+func svgIcon(shapes string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
+}
+
+var (
+	iconHome     = svgIcon(`<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>`)
+	iconFolder   = svgIcon(`<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
+	iconRefresh  = svgIcon(`<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>`)
+	iconPush     = svgIcon(`<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>`)
+	iconPull     = svgIcon(`<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>`)
+	iconFetch    = svgIcon(`<path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12a9 9 0 0 1 15.5-6.2"/><path d="M18 3v5h-5"/><path d="M6 21v-5h5"/>`)
+	iconBranch   = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M8.5 6h4a3 3 0 0 1 3 3v0"/>`)
+	iconTag      = svgIcon(`<path d="M20.6 13.4 12 22l-9-9 8.6-8.6L20 4z"/><circle cx="16" cy="8" r="1.4" fill="currentColor"/>`)
+	iconTrash    = svgIcon(`<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>`)
+	iconUser     = svgIcon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6.5 8-6.5s8 2.5 8 6.5"/>`)
+	iconDoc      = svgIcon(`<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>`)
+	iconKey      = svgIcon(`<circle cx="8" cy="12" r="4"/><path d="M12 12h9M17 12v3M20 12v2"/>`)
+	iconSettings = svgIcon(`<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>`)
+	iconPlus     = svgIcon(`<path d="M12 5v14M5 12h14"/>`)
+	iconCopy     = svgIcon(`<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>`)
+	iconClone    = svgIcon(`<path d="M12 13v8"/><path d="m8 17 4 4 4-4"/><path d="M20 16.6A5 5 0 0 0 18 7h-1.3A8 8 0 1 0 4 15.3"/>`)
+	iconSearch   = svgIcon(`<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>`)
+	iconHistory  = svgIcon(`<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>`)
+	iconStatus   = svgIcon(`<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>`)
+	iconMerge    = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v3a4 4 0 0 0 4 4h5"/>`)
+	iconCheck    = svgIcon(`<path d="M20 6 9 17l-5-5"/>`)
+)
+
+func (a *App) view() {
+	a.ctx = ui.Current()
+	a.syncTheme()
+	ui.Effect(func() {
+		_ = a.settings.Get()
+		a.syncTheme()
+	})
+	root := ui.Column().Style(appRoot)
+	root.Children(func() {
+		a.tabBar()
+		ui.DynamicOn(func() string { return a.activeID.Get() }, func(id string) {
+			if id == welcomeTabID {
+				a.welcomeView()
+				return
+			}
+			if t := a.findTab(id); t != nil {
+				a.workspaceView(t)
+				return
+			}
+			a.welcomeView()
+		})
+	})
+	a.mountDialogs()
+	a.busyOverlay()
+
+	ui.Effect(func() {
+		sec := a.settings.Get().AutoRefreshIntervalSec
+		if sec < minAutoRefresh {
+			sec = models.DefaultAutoRefreshIntervalSec
+		}
+		done := make(chan struct{})
+		go func() {
+			t := time.NewTicker(time.Duration(sec) * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-t.C:
+					a.ui(a.autoRefresh)
+				}
+			}
+		}()
+		ui.OnCleanup(func() { close(done) })
+	})
+
+	ui.Effect(func() {
+		_ = a.recent.Get()
+		_ = a.tabs.Get()
+		a.loadRecentStatus()
+	})
+}
+
+func (a *App) tabBar() {
+	ui.Row().Style(tabBarStyle).Children(func() {
+		ui.Row().Style(tabNav).Children(func() {
+			homeActive := func() bool { return a.activeID.Get() == welcomeTabID }
+			home := ui.Row().Style(tabChip, s.MinWidth(84), s.Padding(0, 14)).Checked(homeActive).Children(func() {
+				ui.Icon(iconHome).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
+					if homeActive() {
+						return s.Palette.Accent
+					}
+					return colMuted
+				}))
+				ui.Text("主页")
+			})
+			home.OnClick(func() { a.setActive(welcomeTabID) })
+
+			ui.For(a.tabs, func(t *Tab) string { return t.ID }, func(t *Tab) {
+				active := func() bool { return a.activeID.Get() == t.ID }
+				chip := ui.Row().Style(tabChip).Checked(active).Children(func() {
+					ui.Text(t.Name).Style(s.MaxLines(1), s.SingleLine(true), s.TextColor(func() s.Color {
+						if active() {
+							return s.Palette.Accent
+						}
+						return s.Palette.Text
+					}))
+					ui.Show(func() bool {
+						return hasPendingSubmit(t.Repo.Get(), t.Status.Get(), t.Branches.Get())
+					}, func() {
+						ui.Box().Style(dirtyDot).Tooltip("有待提交或与远程不一致")
+					})
+					ui.Row().Style(tabClose).Label("关闭标签").OnClick(func() { a.closeTab(t.ID) }).Children(func() {
+						ui.Text("×").Style(s.FontSize(13), s.TextColor(colMuted))
+					})
+				})
+				chip.OnClick(func() { a.setActive(t.ID) })
+			})
+
+			add := ui.Row().Style(tabAdd).Label("打开仓库").Tooltip("打开仓库").Children(func() {
+				ui.Icon(iconPlus).Style(s.Width(15), s.Height(15))
+			})
+			add.OnClick(func() { a.openRepositoryFlow() })
+		})
+
+		dirty := ui.NewMemo(func() int {
+			n := 0
+			for _, t := range a.tabs.Get() {
+				if hasPendingSubmit(t.Repo.Get(), t.Status.Get(), t.Branches.Get()) {
+					n++
+				}
+			}
+			return n
+		})
+
+		ui.Row().Style(tabActions).Children(func() {
+			batch := ui.Button("").Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(28), s.Padding(0, 10),
+				s.Radius(6), s.BorderWidth(1), s.BorderColor(toneSoft.border),
+				s.Background(toneSoft.bg), s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
+				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
+			)
+			batch.Label("批量同步")
+			batch.Children(func() {
+				ui.Icon(iconFetch).Style(s.Width(15), s.Height(15), s.TextColor(toneSoft.text))
+				ui.Text(func() string { return "批量同步" })
+				ui.Show(func() bool { return dirty.Get() > 0 }, func() {
+					ui.Row().Style(
+						s.Height(18), s.Padding(0, 5), s.Radius(99), s.Align(s.Center),
+						s.Background(colWarnBg), s.TextColor(colWarnText),
+						s.FontSize(11), s.FontWeight(s.Semibold),
+					).Children(func() {
+						ui.Text(func() string { return fmt.Sprint(dirty.Get()) })
+					})
+				})
+			})
+			batch.Disabled(func() bool {
+				return len(a.tabs.Get()) == 0 || a.busy.Get() || a.batchProg.Get().Active
+			})
+			batch.OnClick(func() { a.refreshAllTabs() })
+		})
+	})
+}
+
+func (a *App) busyOverlay() {
+	ui.Column().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
+		s.Align(s.Center), s.Justify(s.Center), s.Gap(10),
+		s.Background(s.RGBA(0, 0, 0, 0.18)), s.ZIndex(900),
+	).Hidden(func() bool { return !a.busy.Get() }).Children(func() {
+		ui.Spinner()
+		ui.Text(func() string { return a.busyMsg.Get() }).
+			Style(s.Padding(6, 14), s.Radius(8), s.Background(s.Palette.Inverse), s.TextColor(s.Palette.InverseText))
+	})
+}
+
+func (a *App) progressBar(t *Tab) {
+	ui.Row().Style(s.Height(2), s.Width(s.Fill), s.MinHeight(2), s.NoShrink(true)).Children(func() {
+		ui.Box().Style(
+			s.Height(2), s.Background(s.Palette.Accent),
+			s.Width(func() s.Length {
+				p := t.Progress.Get()
+				if p <= 0 {
+					return s.Px(0)
+				}
+				return s.Percent(p)
+			}),
+		)
+	})
+}
