@@ -43,6 +43,10 @@ func (a *App) restoreSession() {
 	}
 	paths, active := a.store.GetOpenTabs()
 	for _, p := range paths {
+		// 恢复会话时静默跳过超出上限的标签，不弹出替换询问。
+		if len(a.tabs.Peek()) >= maxRepoTabs {
+			break
+		}
 		a.openTabByPath(p, false)
 	}
 	if active != "" && a.findTab(active) != nil {

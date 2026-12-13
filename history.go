@@ -178,7 +178,7 @@ func (a *App) historyView(t *Tab) {
 				ui.Text("描述").Style(historyColTitle, s.Grow(1), s.MinWidth(0), s.Padding(0, 12, 0, w+8))
 			})
 			ui.Text("日期").Style(historyColTitle, s.Width(130))
-			ui.Text("作者").Style(historyColTitle, s.Width(120))
+			ui.Text("提交人").Style(historyColTitle, s.Width(120))
 		})
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).TrackScroll(t.HistoryScroll).Children(func() {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
@@ -335,15 +335,15 @@ func (a *App) historyRow(t *Tab, c models.CommitInfo, gr *graphRenderState, grap
 		})
 		ui.Text(shortDate(c.Date)).Style(s.Width(130), s.FontSize(12), s.TextColor(colSecondary))
 		ui.Row().Style(s.Width(120), s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
-			ui.Text(c.Author).Style(
-				s.Height(21), s.Padding(0, 8), s.Radius(99), s.FontSize(11), s.FontWeight(s.Medium),
-				s.SingleLine(true), s.Background(func() s.Color { return pal.Get()[0] }),
-				s.TextColor(func() s.Color { return pal.Get()[2] }),
-				s.BorderWidth(1), s.BorderColor(func() s.Color { return pal.Get()[1] }),
-			).Tooltip(c.Author + " <" + c.Email + ">")
+			ui.Row().Style(authorPill, s.Background(func() s.Color { return pal.Get()[0] })).Children(func() {
+				ui.Text(c.Author).Style(
+					s.FontSize(11), s.FontWeight(s.Medium), s.SingleLine(true),
+					s.TextColor(func() s.Color { return pal.Get()[2] }),
+				).Tooltip(c.Author + " <" + c.Email + ">")
+			})
 		})
 	})
-	row.Selected(func() bool { return t.SelectedCommit.Get() == c.Hash })
+	row.AccessSelected(func() bool { return t.SelectedCommit.Get() == c.Hash })
 	a.drawGraphRow(row, gr, c.Hash)
 	row.OnClick(func() { t.SelectedCommit.Set(c.Hash) })
 	row.OnPointer(func(ev ui.PointerEvent) {

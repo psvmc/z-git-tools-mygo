@@ -194,6 +194,10 @@ type App struct {
 	dialogDiscard        *ui.Signal[bool]
 	discardSearch        *ui.Signal[string]
 	discardSelected      *ui.Signal[map[string]bool]
+	dialogReplaceTab     *ui.Signal[bool]
+	replacePendingPath   *ui.Signal[string]
+	replaceTargetTab     *ui.Signal[string]
+	dialogTabOrder       *ui.Signal[bool]
 	dialogGitUser        *ui.Signal[bool]
 	gitUserName          *ui.Signal[string]
 	gitUserEmail         *ui.Signal[string]
@@ -295,6 +299,10 @@ func newApp() *App {
 		dialogDiscard:        ui.NewSignal(false),
 		discardSearch:        ui.NewSignal(""),
 		discardSelected:      ui.NewSignalFunc(map[string]bool{}, nil),
+		dialogReplaceTab:     ui.NewSignal(false),
+		replacePendingPath:   ui.NewSignal(""),
+		replaceTargetTab:     ui.NewSignal(""),
+		dialogTabOrder:       ui.NewSignal(false),
 		dialogGitUser:        ui.NewSignal(false),
 		gitUserName:          ui.NewSignal(""),
 		gitUserEmail:         ui.NewSignal(""),
@@ -690,11 +698,37 @@ func (a *App) setTabStatus(t *Tab, snap models.RepoTabSnapshot) {
 		t.Remotes.Set(snap.Remotes)
 	}
 	if snap.Tags != nil {
-		t.Tags.Set(snap.Tags)
+		t.Tags.Set(mergeTagRemotes(t.Tags.Peek(), snap.Tags))
 	}
 	t.Error.Set(snap.Error)
 	t.FetchError.Set(snap.FetchError)
 	t.SyncError.Set(snap.SyncError)
+}
+
+// mergeTagRemotes 保留上一次已知的远程标签归属。GetTags 走 for-each-ref，
+// 不含远程信息；远程信息是 ls-remote 异步补全的，若本地快照直接用新列表
+// 覆盖，标签上的“远程”标记就会在下次自动刷新后消失。
+func mergeTagRemotes(prev, next []models.TagInfo) []models.TagInfo {
+	if len(prev) == 0 || len(next) == 0 {
+		return next
+	}
+	known := make(map[string][]string, len(prev))
+	for _, tag := range prev {
+		if len(tag.Remotes) > 0 {
+			known[tag.Name] = tag.Remotes
+		}
+	}
+	if len(known) == 0 {
+		return next
+	}
+	out := make([]models.TagInfo, len(next))
+	copy(out, next)
+	for i := range out {
+		if len(out[i].Remotes) == 0 {
+			out[i].Remotes = known[out[i].Name]
+		}
+	}
+	return out
 }
 
 func (a *App) refreshTabAsync(t *Tab, includeDetails, autoSync bool, done func()) {

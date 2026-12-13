@@ -210,11 +210,13 @@ var (
 		s.Background(s.Palette.Background), s.FontSize(13),
 	)
 
-	// 顶部标签栏与工具栏共用底色，标签做浮起的胶囊，不与下边界贴合，
-	// 这样标签栏底部不会再出现一条横贯窗口的分界线。
+	// 顶部标签栏与工具栏共用底色，标签做浮起的胶囊；
+	// 标签栏底部用一条细线与下方工具栏分区。
 	tabBarStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(44),
-		s.Background(s.Palette.Surface), s.NoShrink(true),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colBorderLight),
+		s.NoShrink(true),
 	)
 	tabNav = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.MinWidth(0),
 		s.Padding(7, 8), s.Gap(4))
@@ -241,6 +243,14 @@ var (
 	tabActions = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(0, 12),
 		s.BorderWidth(0, 0, 0, 1), s.BorderColor(colHairline), s.NoShrink(true),
+	)
+	// 标签栏右侧的“排序”“批量同步”按钮共用一套胶囊式外观。
+	tabActionButton = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(30), s.Padding(0, 11),
+		s.Radius(8), s.BorderWidth(1), s.BorderColor(toneSoft.border),
+		s.Background(toneSoft.bg), s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
+		s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
+		s.Pressed(s.Background(toneSoft.bgPressed)),
 	)
 
 	toolbarStyle = s.Of(
@@ -341,7 +351,18 @@ var (
 		s.Height(20), s.Padding(0, 7), s.Radius(7), s.FontSize(11), s.SingleLine(true),
 		s.MaxWidth(120), s.MaxLines(1), s.BorderWidth(1),
 	)
+	// 提交人胶囊用 Row 承载文字：Text 自身设了固定高度时文字从顶部排，
+	// 不会垂直居中；行设 Align(Center) 后文字才能落在胶囊中线上。
+	authorPill = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(21),
+		s.Padding(0, 8), s.Radius(99), s.NoShrink(true),
+	)
 	dialogRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
+	// 排序弹窗的一行标签：整行可拖动，所以挂上抓取光标。
+	tabOrderRow = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
+		s.Height(44), s.Padding(4, 8), s.Radius(8), s.Cursor(s.CursorGrab),
+	)
 	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(12), s.Radius(8),
 		s.BorderColor(colFieldBorder),
 		s.Focused(s.BorderColor(colAccentBorder)),

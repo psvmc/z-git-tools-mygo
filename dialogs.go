@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -63,6 +65,8 @@ func (a *App) mountDialogs() {
 	a.branchDialogs()
 	a.tagDialogs()
 	a.discardDialog()
+	a.replaceTabDialog()
+	a.tabOrderDialog()
 	a.gitUserDialog()
 	a.credentialDialog()
 	a.batchResultDialog()
@@ -669,6 +673,100 @@ func (a *App) discardDialog() {
 			a.dialogDiscard.Set(false)
 			a.discardPaths(t, paths)
 		}, func() bool { return selectedCount.Get() == 0 })
+	})
+}
+
+func (a *App) replaceTabDialog() {
+	ui.Dialog(a.dialogReplaceTab, func(panel ui.Element) {
+		dialogBounds(panel, 520, 0)
+		panel.Style(s.Gap(10))
+		panel.Label("标签已达上限")
+		ui.Text("标签已达上限").Style(dlgTitle)
+		ui.Text(func() string {
+			return fmt.Sprintf("最多同时打开 %d 个仓库标签。选择一个要替换的标签，它会被关闭，然后打开下面这个仓库。", maxRepoTabs)
+		}).Style(smallText)
+		// 待打开路径在弹窗打开前就已写入，这里只做一次读取；
+		// 用 Peek 避免在绑定外订阅信号（mygo 会对此告警）。
+		if p := a.replacePendingPath.Peek(); strings.TrimSpace(p) != "" {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).
+				Children(func() {
+					ui.Text("待打开").Style(s.FontSize(11), s.TextColor(colMuted), s.NoShrink(true))
+					ui.Text(filepath.Base(p)).Style(s.FontSize(12), s.FontWeight(s.Medium),
+						s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(p)
+				})
+			ui.Text(p).Style(s.FontSize(11), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1)).
+				Tooltip(p)
+		}
+		ui.Column().Style(s.Direction(s.Vertical), s.Gap(2), s.Width(s.Fill)).Children(func() {
+			ui.For(func() []*Tab { return a.tabs.Get() }, func(t *Tab) string { return t.ID }, func(t *Tab) {
+				on := func() bool { return a.replaceTargetTab.Get() == t.ID }
+				row := ui.Row().Style(fileRowStyle, s.Height(46), s.Padding(6, 10), s.Gap(10)).Checked(on).
+					Children(func() {
+						ui.Row().Style(checkBox).Checked(on).Children(func() {
+							ui.Show(on, func() {
+								ui.Icon(iconCheck).Style(s.Width(10), s.Height(10), s.TextColor(s.Palette.AccentText))
+							})
+						})
+						ui.Column().Style(s.Direction(s.Vertical), s.Gap(2), s.Grow(1), s.MinWidth(0)).
+							Children(func() {
+								ui.Text(t.Name).Style(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true))
+								ui.Text(t.Path).Style(s.FontSize(11), s.TextColor(colMuted),
+									s.SingleLine(true), s.MaxLines(1))
+							})
+						ui.Show(func() bool { return a.activeID.Get() == t.ID }, func() {
+							ui.Text("当前").Style(s.FontSize(11), s.TextColor(s.Palette.Accent))
+						})
+					})
+				row.OnClick(func() { a.replaceTargetTab.Set(t.ID) })
+				row.Tooltip(t.Path)
+			})
+		})
+		dialogButtons(func() {
+			a.dialogReplaceTab.Set(false)
+			a.replaceTargetTab.Set("")
+			a.replacePendingPath.Set("")
+		}, "替换", a.confirmReplaceTab, func() bool { return a.replaceTargetTab.Get() == "" })
+	})
+}
+
+func (a *App) tabOrderDialog() {
+	ui.Dialog(a.dialogTabOrder, func(panel ui.Element) {
+		dialogBounds(panel, 520, 0)
+		panel.Style(s.Gap(10))
+		panel.Label("调整标签顺序")
+		ui.Text("调整标签顺序").Style(dlgTitle)
+		ui.Text("按住标签上下拖动，即可调整它们在顶部标签栏中的顺序，松开后立即生效。").Style(smallText)
+		list := ui.List(a.tabs, func(t *Tab) string { return t.ID }, func(t *Tab, r ui.ListRow) {
+			ui.Icon(iconSort).Style(s.Width(14), s.Height(14), s.TextColor(colMuted))
+			ui.Text(func() string { return strconv.Itoa(r.Index() + 1) }).
+				Style(s.Width(16), s.FontSize(11), s.TextColor(colMuted))
+			ui.Column().Style(s.Direction(s.Vertical), s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(t.Name).Style(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true))
+				ui.Text(t.Path).Style(s.FontSize(11), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+			})
+			ui.Show(func() bool { return a.activeID.Get() == t.ID }, func() {
+				ui.Text("当前").Style(s.FontSize(11), s.TextColor(s.Palette.Accent))
+			})
+		}).RowLabel(func(t *Tab) string { return t.Name }).RowStyle(tabOrderRow).Style(
+			s.Width(s.Fill),
+			s.Height(func() s.Length {
+				n := len(a.tabs.Get())
+				if n < 1 {
+					return s.Px(44)
+				}
+				return s.Px(float32(n) * 44)
+			}),
+		)
+		list.Reorder(func(rows []int, to int) {
+			a.tabs.Set(ui.MoveItems(a.tabs.Get(), rows, to))
+			a.persistTabs()
+		})
+		ui.Row().Style(dlgFooter).Children(func() {
+			ui.Text("顺序会随会话保存。").Style(smallText)
+			ui.Spacer()
+			ui.PrimaryButton("完成").Style(s.Height(30), s.Padding(0, 16), s.Radius(8), s.FontSize(12)).
+				OnClick(func() { a.dialogTabOrder.Set(false) })
+		})
 	})
 }
 

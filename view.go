@@ -37,6 +37,7 @@ var (
 	iconMerge    = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v3a4 4 0 0 0 4 4h5"/>`)
 	iconCheck    = svgIcon(`<path d="M20 6 9 17l-5-5"/>`)
 	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`)
+	iconSort     = svgIcon(`<path d="m7 9 5-5 5 5"/><path d="m7 15 5 5 5-5"/>`)
 )
 
 func (a *App) view() {
@@ -145,12 +146,16 @@ func (a *App) tabBar() {
 		})
 
 		ui.Row().Style(tabActions).Children(func() {
-			batch := ui.Button("").Style(
-				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(30), s.Padding(0, 11),
-				s.Radius(8), s.BorderWidth(1), s.BorderColor(toneSoft.border),
-				s.Background(toneSoft.bg), s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
-				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
-			)
+			order := ui.Button("").Style(tabActionButton)
+			order.Label("调整标签顺序")
+			order.Children(func() {
+				ui.Icon(iconSort).Style(s.Width(15), s.Height(15), s.TextColor(toneSoft.text))
+				ui.Text("排序")
+			})
+			order.Disabled(func() bool { return len(a.tabs.Get()) < 2 })
+			order.OnClick(func() { a.dialogTabOrder.Set(true) })
+
+			batch := ui.Button("").Style(tabActionButton)
 			batch.Label("批量同步")
 			batch.Children(func() {
 				ui.Icon(iconFetch).Style(s.Width(15), s.Height(15), s.TextColor(toneSoft.text))

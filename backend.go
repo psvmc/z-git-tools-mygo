@@ -113,7 +113,7 @@ func (a *App) openTabByPath(path string, activate bool) {
 		return
 	}
 	if len(a.tabs.Peek()) >= maxRepoTabs {
-		a.toast(fmt.Sprintf("最多同时打开 %d 个仓库标签", maxRepoTabs))
+		a.askReplaceTab(clean)
 		return
 	}
 	info, err := gitpkg.OpenRepo(clean)
@@ -129,6 +129,28 @@ func (a *App) openTabByPath(path string, activate bool) {
 	}
 	a.loadRecent()
 	a.loadTabData(t)
+}
+
+// askReplaceTab 在标签已满时询问替换哪一个：用户选中一个标签后关闭它，
+// 再打开新仓库，避免只能直接拒绝打开。
+func (a *App) askReplaceTab(path string) {
+	a.replacePendingPath.Set(path)
+	a.replaceTargetTab.Set("")
+	a.dialogReplaceTab.Set(true)
+}
+
+// confirmReplaceTab 关闭选中的标签，然后打开挂起的新仓库。
+func (a *App) confirmReplaceTab() {
+	targetID := a.replaceTargetTab.Peek()
+	path := a.replacePendingPath.Peek()
+	a.dialogReplaceTab.Set(false)
+	a.replaceTargetTab.Set("")
+	a.replacePendingPath.Set("")
+	if targetID == "" || path == "" {
+		return
+	}
+	a.closeTab(targetID)
+	a.openTabByPath(path, true)
 }
 
 func (a *App) loadTabData(t *Tab) {
