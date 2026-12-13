@@ -1,7 +1,7 @@
 package main
 
-// Version 与参考项目 z-git-tools-wails 保持一致。
-const Version = "1.8.10"
+// Version 为应用版本，与 mygo.json 的 version 及发布 tag（v 前缀）对应。
+const Version = "1.8.11"
 
 // WindowTitle 为窗口标题栏展示文本。
 const WindowTitle = "ZGit v" + Version
