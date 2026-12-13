@@ -18,8 +18,13 @@ func formRow(label string, content func()) {
 }
 
 // dialogBounds 设置弹窗面板尺寸，并用百分比上限保证内容在小窗口里不被裁掉。
+// 面板统一用 Surface 底 + 更大的双层投影，和浮层卡片形成一致的层级。
 func dialogBounds(panel ui.Element, w, h float32) {
-	attrs := []s.Attr{s.Width(s.Px(w)), s.MaxWidth(s.Percent(94)), s.Shadow(shadowRaised)}
+	attrs := []s.Attr{
+		s.Width(s.Px(w)), s.MaxWidth(s.Percent(94)),
+		s.Background(s.Palette.Surface), s.BorderColor(colCardBorder),
+		s.Radius(14), s.Shadow(shadowDialog),
+	}
 	if h > 0 {
 		attrs = append(attrs, s.Height(s.Px(h)))
 	}
@@ -30,13 +35,13 @@ func dialogBounds(panel ui.Element, w, h float32) {
 func dialogButtons(cancel func(), okLabel string, ok func(), disabled func() bool) {
 	ui.Row().Style(dlgFooter).Children(func() {
 		ui.Button("取消").Style(
-			s.Height(30), s.Padding(0, 14), s.Radius(7),
+			s.Height(30), s.Padding(0, 14), s.Radius(8),
 			s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
 			s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
 			s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			s.Pressed(s.Background(toneSoft.bgPressed)),
 		).OnClick(cancel)
-		btn := ui.PrimaryButton(okLabel).Style(s.Height(30), s.Padding(0, 16), s.Radius(7), s.FontSize(12))
+		btn := ui.PrimaryButton(okLabel).Style(s.Height(30), s.Padding(0, 16), s.Radius(8), s.FontSize(12))
 		if disabled != nil {
 			btn.Disabled(disabled)
 		}
@@ -223,8 +228,10 @@ func (a *App) remoteSettingsDialog() {
 }
 
 // dialogSection 是参考项目设置弹窗里的“标题 + 说明 + 控件”分区。
+// 分区之间留线条与留白，长表单扫读时能一眼分清段落。
 func dialogSection(title, hint string, content func()) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 0, 0, 0),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(colHairline)).Children(func() {
 		ui.Text(title).Style(s.FontSize(13), s.FontWeight(s.Semibold))
 		if hint != "" {
 			ui.Text(hint).Style(s.FontSize(12), s.TextColor(colMuted), s.MaxLines(3))
@@ -236,7 +243,7 @@ func dialogSection(title, hint string, content func()) {
 func (a *App) systemSettingsDialog() {
 	ui.Dialog(a.dialogSysSettings, func(panel ui.Element) {
 		dialogBounds(panel, 560, 0)
-		panel.Style(s.Gap(20))
+		panel.Style(s.Gap(14))
 		panel.Label("系统设置")
 		ui.Text("系统设置").Style(dlgTitle)
 		dialogSection("主题", "", func() {
@@ -255,7 +262,7 @@ func (a *App) systemSettingsDialog() {
 			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
 				ui.TextInput(a.sysEditor).Placeholder("例如 C:\\Program Files\\...\\Code.exe").Style(s.Grow(1))
 				ui.Button("浏览").Style(
-					s.Height(28), s.Padding(0, 12), s.Radius(6),
+					s.Height(30), s.Padding(0, 14), s.Radius(8),
 					s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
 					s.TextColor(toneSoft.text), s.FontSize(12),
 					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
@@ -265,7 +272,7 @@ func (a *App) systemSettingsDialog() {
 		dialogSection("软件更新", "当前版本 v"+Version+"。检查 GitHub Releases 是否有新版本，下载完成后应用会自动重启。", func() {
 			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
 				ui.Button("检查更新").Style(
-					s.Height(28), s.Padding(0, 12), s.Radius(6),
+					s.Height(30), s.Padding(0, 14), s.Radius(8),
 					s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
 					s.TextColor(toneSoft.text), s.FontSize(12),
 					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
@@ -281,14 +288,13 @@ func (a *App) systemSettingsDialog() {
 				}).Style(smallText)
 			})
 		})
-		dialogSection("当前版本", "默认主分支与 init.defaultBranch 在首页设置。", func() {
-			ui.Text("v"+Version).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(colSecondary))
-		})
-		// 作者署名与参考项目一致：弱化的小字，点击用系统浏览器打开作者站点。
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Text("作者").Style(s.FontSize(12), s.TextColor(colMuted))
+		// 版本号与作者署名并排放在底部：信息都在，又不会把弹窗撑高。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Width(s.Fill)).Children(func() {
+			ui.Text("v"+Version).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(colMuted))
+			ui.Text("·").Style(s.FontSize(11), s.TextColor(colMuted))
+			ui.Text("作者").Style(s.FontSize(11), s.TextColor(colMuted))
 			ui.Text(AuthorName).Style(
-				s.FontSize(12), s.FontWeight(s.Medium),
+				s.FontSize(11), s.FontWeight(s.Medium),
 				s.TextColor(s.Palette.Accent), s.Cursor(s.CursorPointer),
 				s.Hover(s.TextColor(s.Palette.AccentHover), s.Underline(true)),
 			).Tooltip(AuthorSite).OnClick(func() {
@@ -296,6 +302,8 @@ func (a *App) systemSettingsDialog() {
 					a.ctx.OpenURL(AuthorSite)
 				}
 			})
+			ui.Spacer()
+			ui.Text("默认主分支在首页设置").Style(s.FontSize(11), s.TextColor(colMuted))
 		})
 		dialogButtons(func() { a.dialogSysSettings.Set(false) }, "保存", func() { a.saveSystemSettings() }, nil)
 	})
@@ -432,8 +440,9 @@ func (a *App) diffView(text string) {
 		editor.DiffView(state).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 		return
 	}
-	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(8),
-		s.Background(s.Palette.Surface), s.Radius(6)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(10),
+		s.Background(s.Palette.Background), s.Radius(8),
+		s.BorderWidth(1), s.BorderColor(colHairline)).Children(func() {
 		ui.Text(text).Style(s.Font("monospace"), s.FontSize(12), s.MaxLines(100000))
 	})
 }
@@ -791,8 +800,8 @@ func (a *App) errorDialog() {
 		panel.Style(s.Gap(10))
 		panel.Label("操作失败")
 		ui.Text("操作失败").Style(dlgTitle, s.TextColor(s.Palette.Danger))
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Padding(8), s.Background(s.Palette.Surface),
-			s.Radius(6)).Children(func() {
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Padding(10), s.Background(s.Palette.Background),
+			s.Radius(8), s.BorderWidth(1), s.BorderColor(colHairline)).Children(func() {
 			ui.Text(func() string { return cleanGitOutput(a.errorText.Get()) }).
 				Style(s.Font("monospace"), s.FontSize(12))
 		})
@@ -840,8 +849,9 @@ func (a *App) batchProgressOverlay() {
 		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
 		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.25)), s.ZIndex(920),
 	).Hidden(func() bool { return !a.batchProg.Get().Active }).Children(func() {
-		ui.Column().Style(s.Width(380), s.Padding(18), s.Gap(10), s.Radius(10),
-			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Column().Style(s.Width(400), s.Padding(22), s.Gap(12), s.Radius(14),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+			s.Shadow(shadowDialog)).Children(func() {
 			ui.Text(func() string {
 				if a.batchProg.Get().Current == 0 {
 					return "正在同步"
@@ -872,8 +882,8 @@ func (a *App) commitPushOverlay() {
 	).Hidden(func() bool { return !a.dialogCommitPush.Get() }).Children(func() {
 		ui.Column().Style(
 			s.Width(460), s.Padding(22), s.Gap(16), s.Radius(14),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colBorderLight),
-			s.Shadow(shadowRaised),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+			s.Shadow(shadowDialog),
 		).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
 				ui.Row().Style(
@@ -985,8 +995,8 @@ func (a *App) updateDialog() {
 			ui.Text("更新日志").Style(s.FontSize(13), s.FontWeight(s.Semibold))
 			ui.ScrollView().Style(
 				s.Width(s.Fill), s.MinHeight(160), s.MaxHeight(300),
-				s.BorderWidth(1), s.BorderColor(colBorderLight), s.Radius(8),
-				s.Background(s.Palette.Surface),
+				s.BorderWidth(1), s.BorderColor(colHairline), s.Radius(10),
+				s.Background(s.Palette.Background),
 			).Children(func() {
 				ui.Text(func() string {
 					info := a.updatePending.Get()
@@ -1000,19 +1010,19 @@ func (a *App) updateDialog() {
 		ui.Text("是否立即下载并安装更新？安装完成后应用将自动重启。").Style(smallText)
 		ui.Row().Style(dlgFooter).Children(func() {
 			ui.Button("跳过该版本").Style(
-				s.Height(30), s.Padding(0, 14), s.Radius(7),
+				s.Height(30), s.Padding(0, 14), s.Radius(8),
 				s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
 				s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
 				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			).OnClick(func() { a.skipUpdate() })
 			ui.Spacer()
 			ui.Button("稍后").Style(
-				s.Height(30), s.Padding(0, 14), s.Radius(7),
+				s.Height(30), s.Padding(0, 14), s.Radius(8),
 				s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
 				s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
 				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			).OnClick(func() { a.dialogUpdate.Set(false) })
-			ui.PrimaryButton("立即更新").Style(s.Height(30), s.Padding(0, 16), s.Radius(7), s.FontSize(12)).
+			ui.PrimaryButton("立即更新").Style(s.Height(30), s.Padding(0, 16), s.Radius(8), s.FontSize(12)).
 				OnClick(func() { a.installUpdate() })
 		})
 	})
@@ -1026,8 +1036,8 @@ func (a *App) updateOverlay() {
 	).Hidden(func() bool { return !a.updateBusy.Get() }).Children(func() {
 		ui.Column().Style(
 			s.Width(420), s.Padding(22), s.Gap(14), s.Radius(14),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colBorderLight),
-			s.Shadow(shadowRaised),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+			s.Shadow(shadowDialog),
 		).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
 				ui.Row().Style(

@@ -24,7 +24,7 @@ var (
 		s.Height(16), s.Padding(0, 5), s.Radius(8), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(colWarnBg), s.TextColor(colWarnText), s.FontSize(10), s.FontWeight(s.Semibold),
 	)
-	recentSearch = s.Of(s.Width(200), s.Height(28), s.FontSize(12))
+	recentSearch = s.Of(s.Width(200), s.Height(30), s.Radius(8), s.FontSize(12))
 	recentBody   = s.Of(s.Padding(16, 24, 24, 24))
 	recentList   = s.Of(s.Direction(s.Vertical), s.Gap(6), s.Width(s.Fill))
 	recentTitle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
@@ -97,7 +97,7 @@ func (a *App) welcomeView() {
 			ui.Row().Style(recentHeader).Children(func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Icon(iconHistory).Style(s.Width(15), s.Height(15), s.TextColor(colMuted))
-					ui.Text("最近打开").Style(s.FontSize(13), s.FontWeight(s.Medium))
+					ui.Text("最近打开").Style(s.FontSize(13), s.FontWeight(s.Semibold))
 					ui.Show(func() bool { return len(a.recent.Get()) > 0 }, func() {
 						ui.Row().Style(recentCountPill).Children(func() {
 							ui.Text(func() string { return fmt.Sprint(len(a.recent.Get())) })
@@ -184,7 +184,7 @@ func welcomeRecentStatus(path string, stat map[string]modelsRecentStatus) (statu
 // primaryBtnStyle 是参考项目 NButton type="primary" 的等价样式。
 var primaryBtnStyle = s.Of(
 	s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
-	s.Height(34), s.Padding(0, 16), s.Radius(8), s.Cursor(s.CursorPointer),
+	s.Height(36), s.Padding(0, 18), s.Radius(9), s.Cursor(s.CursorPointer),
 	s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
 	s.FontSize(13), s.FontWeight(s.Medium),
 	s.Hover(s.Background(s.Palette.AccentHover)),
@@ -195,7 +195,7 @@ var primaryBtnStyle = s.Of(
 func toneBlockButton[V ui.StringValue](label V, tone buttonTone, icon *ui.SVG) ui.Element {
 	b := ui.Button("").Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
-		s.Width(s.Fill), s.Height(32), s.Padding(0, 10), s.Radius(7),
+		s.Width(s.Fill), s.Height(34), s.Padding(0, 11), s.Radius(8),
 		s.BorderWidth(1), s.BorderColor(tone.border), s.Background(tone.bg),
 		s.TextColor(tone.text), s.FontSize(12), s.FontWeight(s.Medium),
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),

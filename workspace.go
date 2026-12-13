@@ -91,20 +91,24 @@ func (a *App) workspaceNotice(t *Tab) {
 	ui.Show(func() bool {
 		return t.Error.Get() != "" || t.FetchError.Get() != "" || t.SyncError.Get() != ""
 	}, func() {
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(6, 12),
-			s.Background(colWarnBg)).Children(func() {
-			ui.Text(func() string {
-				switch {
-				case t.Error.Get() != "":
-					return t.Error.Get()
-				case t.FetchError.Get() != "":
-					return "获取失败：" + t.FetchError.Get()
-				default:
-					return "自动同步失败：" + t.SyncError.Get()
-				}
-			}).Style(s.FontSize(12), s.TextColor(colWarnText), s.MaxLines(2))
-			ui.Spacer()
-			ui.Button("重试").Style(s.Height(24), s.FontSize(12)).OnClick(func() { a.retryActive() })
+		ui.Column().Style(s.Padding(8, 12)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
+				s.Padding(8, 12), s.Radius(9),
+				s.Background(colWarnBg), s.BorderWidth(1), s.BorderColor(colWarnBorder)).Children(func() {
+				ui.Text(func() string {
+					switch {
+					case t.Error.Get() != "":
+						return t.Error.Get()
+					case t.FetchError.Get() != "":
+						return "获取失败：" + t.FetchError.Get()
+					default:
+						return "自动同步失败：" + t.SyncError.Get()
+					}
+				}).Style(s.FontSize(12), s.TextColor(colWarnText), s.MaxLines(2))
+				ui.Spacer()
+				retry := toneMiniButton("重试", toneWarn)
+				retry.OnClick(func() { a.retryActive() })
+			})
 		})
 	})
 }
@@ -149,7 +153,8 @@ func (a *App) sidebarView(t *Tab) {
 
 		ui.Column().Style(sideFilterBox).Children(func() {
 			ui.TextInput(t.Filter).Placeholder("筛选分支/标签...").
-				Style(s.Width(s.Fill), s.Height(28), s.FontSize(12), s.Radius(8))
+				Style(s.Width(s.Fill), s.Height(30), s.FontSize(12), s.Radius(8),
+					s.BorderColor(colFieldBorder), s.Focused(s.BorderColor(colAccentBorder)))
 		})
 
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
@@ -421,7 +426,7 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, emp
 	allLabel, selLabel string, allTone, selTone buttonTone,
 	allFn, selFn func(bool)) {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colBorderLight)).Children(func() {
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline)).Children(func() {
 		ui.Row().Style(panelHeader).Children(func() {
 			ui.Text(title).Style(panelTitle,
 				s.TextColor(func() s.Color {
@@ -554,8 +559,9 @@ func (a *App) commitPanel(t *Tab) {
 		})
 		ui.TextArea(t.Draft).Placeholder("描述本次更改...").
 			Style(s.Grow(1), s.Width(s.Fill), s.FontSize(12), s.Padding(8, 10),
-				s.Radius(8), s.BorderWidth(1), s.BorderColor(colBorderLight),
-				s.Background(s.Palette.Surface), s.PlaceholderColor(colMuted)).Disabled(func() bool {
+				s.Radius(8), s.BorderWidth(1), s.BorderColor(colFieldBorder),
+				s.Background(s.Palette.Surface), s.PlaceholderColor(colMuted),
+				s.Focused(s.BorderColor(colAccentBorder))).Disabled(func() bool {
 			// 这里必须用 Get 订阅状态：用 Peek 不会建立绑定，状态异步到达后
 			// 输入框会一直停在初始的禁用态，导致提交信息根本没法输入。
 			st := t.Status.Get()
@@ -590,7 +596,7 @@ func (a *App) commitPanel(t *Tab) {
 			})
 			ui.Spacer()
 			ui.PrimaryButton("提交").Style(
-				s.Height(30), s.MinWidth(64), s.Radius(7), s.FontSize(12), s.FontWeight(s.Medium),
+				s.Height(30), s.MinWidth(64), s.Radius(8), s.FontSize(12), s.FontWeight(s.Medium),
 			).Disabled(func() bool { return !canCommit(t) }).OnClick(func() { a.commitActive(false) })
 
 			hasRemote := func() bool {
@@ -603,7 +609,7 @@ func (a *App) commitPanel(t *Tab) {
 			}
 			ui.Show(hasRemote, func() {
 				btn := ui.Button("提交并推送").Style(
-					s.Height(30), s.MinWidth(96), s.Radius(7), s.FontSize(12), s.FontWeight(s.Medium),
+					s.Height(30), s.MinWidth(96), s.Radius(8), s.FontSize(12), s.FontWeight(s.Medium),
 					s.BorderWidth(0), s.TextColor(white),
 					s.Background(s.LightDark(s.Hex("#2563eb"), s.Hex("#2563eb"))),
 					s.Hover(s.Background(s.Hex("#1d4ed8"))),

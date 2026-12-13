@@ -146,8 +146,8 @@ func (a *App) tabBar() {
 
 		ui.Row().Style(tabActions).Children(func() {
 			batch := ui.Button("").Style(
-				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(28), s.Padding(0, 10),
-				s.Radius(6), s.BorderWidth(1), s.BorderColor(toneSoft.border),
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(30), s.Padding(0, 11),
+				s.Radius(8), s.BorderWidth(1), s.BorderColor(toneSoft.border),
 				s.Background(toneSoft.bg), s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
 				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			)
@@ -176,17 +176,25 @@ func (a *App) tabBar() {
 func (a *App) busyOverlay() {
 	ui.Column().Style(
 		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center), s.Gap(10),
-		s.Background(s.RGBA(0, 0, 0, 0.18)), s.ZIndex(900),
+		s.Align(s.Center), s.Justify(s.Center),
+		s.Background(s.RGBA(0, 0, 0, 0.32)), s.ZIndex(900),
 	).Hidden(func() bool { return !a.busy.Get() }).Children(func() {
-		ui.Spinner()
-		ui.Text(func() string { return a.busyMsg.Get() }).
-			Style(s.Padding(6, 14), s.Radius(8), s.Background(s.Palette.Inverse), s.TextColor(s.Palette.InverseText))
+		ui.Row().Style(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
+			s.Padding(12, 20), s.Radius(12),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+			s.Shadow(shadowDialog),
+		).Children(func() {
+			ui.Spinner()
+			ui.Text(func() string { return a.busyMsg.Get() }).
+				Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+		})
 	})
 }
 
 func (a *App) progressBar(t *Tab) {
-	ui.Row().Style(s.Height(2), s.Width(s.Fill), s.MinHeight(2), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Height(2), s.Width(s.Fill), s.MinHeight(2), s.NoShrink(true),
+		s.Background(s.Palette.Surface)).Children(func() {
 		ui.Box().Style(
 			s.Height(2), s.Background(s.Palette.Accent),
 			s.Width(func() s.Length {
