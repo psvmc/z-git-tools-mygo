@@ -41,6 +41,9 @@ type Tab struct {
 	FetchError *ui.Signal[string]
 	SyncError  *ui.Signal[string]
 	GitUser    *ui.Signal[models.GitUserInfo]
+	// FileSizes 记录暂存列表里不小于 1 MB 的文件在工作区的大小（字节），
+	// 供文件名标黄并显示大小标签；只含大文件，其余文件查不到即正常大小。
+	FileSizes *ui.Signal[map[string]int64]
 
 	Draft            *ui.Signal[string]
 	View             *ui.Signal[string] // status | history
@@ -75,6 +78,7 @@ func newTab(path string, info models.RepoInfo) *Tab {
 		Remotes:  ui.NewSignalFunc([]models.RemoteInfo{}, nil),
 		Tags:     ui.NewSignalFunc([]models.TagInfo{}, nil),
 		Error:    ui.NewSignal(""), FetchError: ui.NewSignal(""), SyncError: ui.NewSignal(""),
+		FileSizes:        ui.NewSignalFunc(map[string]int64{}, nil),
 		GitUser:          ui.NewSignal(models.GitUserInfo{}),
 		Draft:            ui.NewSignal(""),
 		View:             ui.NewSignal("status"),
@@ -711,6 +715,41 @@ func (a *App) setTabStatus(t *Tab, snap models.RepoTabSnapshot) {
 	t.Error.Set(snap.Error)
 	t.FetchError.Set(snap.FetchError)
 	t.SyncError.Set(snap.SyncError)
+	a.loadFileSizes(t)
+}
+
+// loadFileSizes 在后台统计列表里的文件在工作区的大小，只保留不小于 1 MB 的，
+// 供文件列表把文件名标黄并显示大小。只对已列出的路径做 stat，不扫全仓库；
+// 失败时保留上一次结果，不影响其他信息。
+func (a *App) loadFileSizes(t *Tab) {
+	if t == nil {
+		return
+	}
+	st := t.Status.Peek()
+	paths := make([]string, 0, len(st.Staged)+len(st.Unstaged)+len(st.Untracked))
+	for _, list := range [][]models.FileChange{st.Staged, st.Unstaged, st.Untracked} {
+		for _, f := range list {
+			paths = append(paths, f.Path)
+		}
+	}
+	if len(paths) == 0 {
+		if len(t.FileSizes.Peek()) > 0 {
+			t.FileSizes.Set(map[string]int64{})
+		}
+		return
+	}
+	repoPath := t.Path
+	go func() {
+		files, err := gitpkg.GetLargeWorktreeFiles(repoPath, paths, largeFileLimit)
+		if err != nil {
+			return
+		}
+		sizes := make(map[string]int64, len(files))
+		for _, f := range files {
+			sizes[f.Path] = f.Size
+		}
+		a.ui(func() { t.FileSizes.Set(sizes) })
+	}()
 }
 
 // mergeTagRemotes 保留上一次已知的远程标签归属。GetTags 走 for-each-ref，

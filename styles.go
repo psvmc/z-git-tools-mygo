@@ -328,7 +328,17 @@ var (
 		s.Hover(s.Background(colHover)),
 		s.Checked(s.Background(colAccentSel)),
 	)
-	filePathText  = s.Of(s.SingleLine(true), s.FontSize(12))
+	filePathText = s.Of(s.SingleLine(true), s.FontSize(12))
+	// fileNameRow 让文件名占满剩余宽度，大小标签紧跟在文件名后面。
+	fileNameRow = s.Of(s.Grow(1), s.MinWidth(0), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
+	// fileSizeTag 是文件名后的大小标签，与标黄的文件名同一套警示色。
+	// 与提交人胶囊一样用 Row 承载文字：Text 固定高度时文字从顶部排，
+	// 行设 Align(Center) 才能垂直居中；NoShrink 让长路径时标签不被压缩。
+	fileSizeTag = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(18),
+		s.Padding(0, 7), s.Radius(99), s.FontSize(11), s.FontWeight(s.Semibold),
+		s.Background(colWarnBg), s.TextColor(colWarnText), s.NoShrink(true),
+	)
 	fileStatusBox = s.Of(
 		s.Width(18), s.Height(18), s.Radius(4),
 		s.Align(s.Center), s.Justify(s.Center), s.FontSize(10), s.FontWeight(s.Bold),

@@ -501,11 +501,32 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, emp
 func (a *App) fileRow(t *Tab, r fileChangeRow) {
 	selected := func() bool { return t.Selected.Get()[r.File.Path] }
 	colour := fileStatusColor(r.File.Status)
+	// 大文件（≥ 1 MB）在工作区的字节数；查不到表示是正常大小的文件。
+	largeSize := func() (int64, bool) {
+		size, ok := t.FileSizes.Get()[r.File.Path]
+		return size, ok
+	}
 	row := ui.Row().Style(fileRowStyle).Checked(selected).Children(func() {
 		ui.Row().Style(fileStatusBox, s.Background(colour.Alpha(0.14)), s.TextColor(colour)).Children(func() {
 			ui.Text(fileStatusText(r.File.Status))
 		})
-		ui.Text(r.File.Path).Style(filePathText, s.Grow(1), s.MinWidth(0))
+		ui.Row().Style(fileNameRow).Children(func() {
+			ui.Text(r.File.Path).Style(filePathText, s.MinWidth(0),
+				s.TextColor(func() s.Color {
+					if _, ok := largeSize(); ok {
+						return colWarnText
+					}
+					return s.Palette.Text
+				}))
+			ui.Show(func() bool { _, ok := largeSize(); return ok }, func() {
+				ui.Row().Style(fileSizeTag).Children(func() {
+					ui.Text(func() string {
+						size, _ := largeSize()
+						return formatSize(size)
+					})
+				})
+			})
+		})
 		ui.Show(func() bool { return r.File.PartiallyStaged }, func() {
 			ui.Text("部分暂存").Style(s.FontSize(10), s.TextColor(colWarnText))
 		})
