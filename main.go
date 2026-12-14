@@ -35,7 +35,9 @@ func main() {
 			StateKey: "zgit-mygo",
 			Content:  ui.View(app.view),
 		})
-		app.restoreSession()
+		// 会话恢复到首帧之后再跑：恢复标签要读若干仓库，放在窗口创建之后立即执行
+		// 会把首帧一并拖住，窗口迟迟不出现。
+		app.win.OnReadyToShow(func() { app.restoreSession() })
 		go app.autoCheckUpdate()
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -71,7 +73,7 @@ func (a *App) restoreSession() {
 		if len(a.tabs.Peek()) >= maxRepoTabs {
 			break
 		}
-		a.openTabByPath(p, false)
+		a.restoreTabByPath(p)
 	}
 	if active != "" && a.findTab(active) != nil {
 		a.setActive(active)

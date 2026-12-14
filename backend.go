@@ -131,6 +131,39 @@ func (a *App) openTabByPath(path string, activate bool) {
 	a.loadTabData(t)
 }
 
+// restoreTabByPath 恢复会话时按路径建立标签，不做任何 git 调用：
+// 名称取目录名，分支、改动等详情交给随后启动的后台刷新补齐。
+// 恢复发生在窗口首帧之后，这里若逐个 OpenRepo（实测每个约 200ms），
+// 标签栏与首个仓库要等全部仓库读完才可用。
+func (a *App) restoreTabByPath(path string) {
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	clean, err := filepath.Abs(path)
+	if err != nil {
+		return
+	}
+	if a.findTab(clean) != nil {
+		return
+	}
+	if len(a.tabs.Peek()) >= maxRepoTabs {
+		return
+	}
+	// 目录或 .git 已不存在时静默跳过，避免启动时弹出错误框。
+	if info, err := os.Stat(clean); err != nil || !info.IsDir() || !gitpkg.IsGitRepo(clean) {
+		return
+	}
+	info := models.RepoInfo{Path: clean, Name: filepath.Base(clean)}
+	t := newTab(clean, info)
+	t.Repo.Set(info)
+	a.addTab(t, false)
+	if a.store != nil {
+		_ = a.store.AddRecentRepo(clean)
+	}
+	a.loadRecent()
+	a.loadTabData(t)
+}
+
 // askReplaceTab 在标签已满时询问替换哪一个：用户选中一个标签后关闭它，
 // 再打开新仓库，避免只能直接拒绝打开。
 func (a *App) askReplaceTab(path string) {
