@@ -44,7 +44,8 @@ func (a *App) toolbarView(t *Tab) {
 			a.openPushDialog(t)
 		})
 
-		fetch := toneButton("获取", toneFetch, iconFetch)
+		// 主操作（推送/拉取）保留功能色，次要操作用中性色，减少同屏强调色数量。
+		fetch := toneButton("获取", toneSoft, iconFetch)
 		fetch.Disabled(disabled)
 		fetch.OnClick(func() { a.doFetch(t) })
 
@@ -52,7 +53,7 @@ func (a *App) toolbarView(t *Tab) {
 		pull.Disabled(disabled)
 		pull.OnClick(func() { a.doPull(t) })
 
-		branch := toneButton("分支", toneBranch, iconBranch)
+		branch := toneButton("分支", toneSoft, iconBranch)
 		branch.Disabled(disabled)
 		branch.OnClick(func() { a.openCreateBranch(t, "") })
 
@@ -62,22 +63,23 @@ func (a *App) toolbarView(t *Tab) {
 
 		ui.Spacer()
 
-		gitUser := toneButton("用户信息", tonePull, iconUser)
+		gitUser := toneButton("用户信息", toneSoft, iconUser)
 		gitUser.Disabled(disabled)
 		gitUser.OnClick(func() { a.openGitUserDialog(t) })
 
-		logBtn := toneButton("提交日志", toneLog, iconDoc)
+		logBtn := toneButton("提交日志", toneSoft, iconDoc)
 		logBtn.Style(s.MinWidth(96), s.FontWeight(s.Semibold))
 		logBtn.Disabled(disabled)
 		logBtn.Tooltip("按提交人和时间区间查看提交消息")
 		logBtn.OnClick(func() { a.openCommitLog(t) })
 
 		ui.Box().Style(toolbarDivider)
+		// 刷新保留功能色，其余工具图标统一中性色。
 		toneIconBtn(toneFetch, iconRefresh, "刷新", func() bool { return t.Loading.Get() },
 			func() { a.refreshActive(true) })
-		toneIconBtn(toneWarn, iconFolder, "打开项目文件夹", nil, func() { a.openInFolder(t) })
-		toneIconBtn(toneBranch, iconKey, "Git 凭据", nil, func() { a.openCredentialDialogForActive() })
-		toneIconBtn(tonePush, iconSettings, "仓库设置", nil, func() { a.openRemoteSettings(t) })
+		toneIconBtn(toneSoft, iconFolder, "打开项目文件夹", nil, func() { a.openInFolder(t) })
+		toneIconBtn(toneSoft, iconKey, "Git 凭据", nil, func() { a.openCredentialDialogForActive() })
+		toneIconBtn(toneSoft, iconSettings, "仓库设置", nil, func() { a.openRemoteSettings(t) })
 	})
 }
 
@@ -170,36 +172,50 @@ func (a *App) sidebarView(t *Tab) {
 				ui.Text("历史记录")
 			}).OnClick(func() { t.View.Set("history") })
 
+		var filterInput ui.Element
 		ui.Column().Style(sideFilterBox).Children(func() {
-			ui.TextInput(t.Filter).Placeholder("筛选分支/标签...").
-				Style(s.Width(s.Fill), s.Height(30), s.FontSize(12), s.Radius(8),
-					s.BorderColor(colFieldBorder), s.Focused(s.BorderColor(colAccentBorder)))
+			ui.Row().Style(filterInputBox).Children(func() {
+				ui.Icon(iconSearch).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
+				filterInput = ui.TextInput(t.Filter).Placeholder("筛选分支或标签").
+					Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.FontSize(12),
+						s.BorderWidth(0), s.Background(s.Transparent))
+				// 空框时显示 Ctrl+F 快捷键徽章；有内容时换成清空按钮。
+				ui.Show(func() bool { return t.Filter.Get() == "" }, func() {
+					ui.Row().Style(filterHint).Children(func() {
+						ui.Text("Ctrl F").Style(s.FontSize(10), s.TextColor(colMuted))
+					})
+				})
+				ui.Show(func() bool { return t.Filter.Get() != "" }, func() {
+					clear := ui.Row().Style(
+						s.Width(18), s.Height(18), s.Radius(99), s.Align(s.Center), s.Justify(s.Center),
+						s.Cursor(s.CursorPointer), s.Background(colHover), s.NoShrink(true),
+					).Label("清空筛选").Tooltip("清空筛选").Children(func() {
+						ui.Text("×").Style(s.FontSize(13), s.TextColor(colMuted))
+					})
+					clear.OnClick(func() { t.Filter.Set("") })
+				})
+			})
 		})
+		// Ctrl+F 聚焦筛选框。
+		ui.Shortcut(ui.Ctrl, ui.KeyF, func() { filterInput.Focus() })
 
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Gap(2), s.Padding(6, 8)).Children(func() {
-				ui.Collapsible("分支", t.ExpandedBranches, func() {
+				a.sideCollapsible("分支", t.ExpandedBranches, func() {
 					ui.For(func() []models.BranchInfo {
 						return filterBranches(t.Branches.Get(), t.Filter.Get(), false)
 					}, func(b models.BranchInfo) string { return b.Name }, func(b models.BranchInfo) {
 						a.branchRow(t, b)
 					})
 				})
-				ui.Collapsible("标签", t.ExpandedTags, func() {
+				a.sideCollapsible("标签", t.ExpandedTags, func() {
 					ui.For(func() []models.TagInfo {
 						return filterTags(t.Tags.Get(), t.Filter.Get())
 					}, func(tag models.TagInfo) string { return tag.Name }, func(tag models.TagInfo) {
 						a.tagRow(t, tag)
 					})
 				})
-				ui.Collapsible("远程", t.ExpandedRemotes, func() {
-					ui.For(func() []models.RemoteInfo {
-						return t.Remotes.Get()
-					}, func(r models.RemoteInfo) string { return r.Name }, func(r models.RemoteInfo) {
-						ui.Row().Style(sideRow).Children(func() {
-							ui.Text(r.Name).Style(s.FontSize(12), s.TextColor(colMuted), s.SingleLine(true), s.Grow(1))
-						})
-					})
+				a.sideCollapsible("远程", t.ExpandedRemotes, func() {
 					ui.For(func() []models.BranchInfo {
 						return filterBranches(t.Branches.Get(), t.Filter.Get(), true)
 					}, func(b models.BranchInfo) string { return b.Name }, func(b models.BranchInfo) {
@@ -208,6 +224,31 @@ func (a *App) sidebarView(t *Tab) {
 				})
 			})
 		})
+	})
+}
+
+// sideCollapsible 是侧边栏的分组折叠标题。用 CollapsibleBase 自己搭标题行，
+// 让 chevron 与文字在固定高度的行里真正垂直居中（默认 Collapsible 的箭头偏上）。
+func (a *App) sideCollapsible(label string, open *ui.Signal[bool], fn func()) {
+	parts := ui.CollapsibleBase(open)
+	parts.Trigger.Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
+		s.MinHeight(28), s.Padding(0, 8), s.Radius(7),
+		s.Cursor(s.CursorPointer), s.FontSize(13), s.TextColor(colSecondary),
+		s.Hover(s.Background(colHover)),
+	).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if open.Get() {
+				return iconChevronDown
+			}
+			return iconChevronRight
+		}).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(colMuted))
+		ui.Text(label).Style(s.SingleLine(true))
+	})
+	parts.Panel(func(panel ui.Element) {
+		// 列表相对标题向右缩进一点，形成分组层级。
+		panel.Style(s.Padding(0, 0, 0, 12))
+		fn()
 	})
 }
 
@@ -402,28 +443,37 @@ func commitLoaded(t *Tab, hash string) bool {
 
 func (a *App) statusView(t *Tab) {
 	ui.Column().Style(panelStyle).Children(func() {
+		staged := func() []fileChangeRow {
+			var out []fileChangeRow
+			for _, f := range t.Status.Get().Staged {
+				out = append(out, fileChangeRow{File: f, Staged: true})
+			}
+			return out
+		}
+		unstaged := func() []fileChangeRow {
+			st := t.Status.Get()
+			var out []fileChangeRow
+			for _, f := range st.Unstaged {
+				out = append(out, fileChangeRow{File: f, Staged: false})
+			}
+			for _, f := range st.Untracked {
+				out = append(out, fileChangeRow{File: f, Staged: false})
+			}
+			return out
+		}
+		// 两边都空时仍各占一半撑满内容区；只有一边有内容时，空的一边才收窄让位。
+		bothEmpty := func() bool { return len(staged()) == 0 && len(unstaged()) == 0 }
+
 		files := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 		files.Children(func() {
-			a.fileSection(t, "已暂存", func() []fileChangeRow {
-				var out []fileChangeRow
-				for _, f := range t.Status.Get().Staged {
-					out = append(out, fileChangeRow{File: f, Staged: true})
-				}
-				return out
-			}, "暂无已暂存文件", "全部取消", "取消暂存", toneWarn, toneWarn,
+			a.fileSection(t, "已暂存", staged,
+				func() bool { return len(staged()) > 0 || bothEmpty() },
+				"暂无已暂存文件", "全部取消", "取消暂存", toneWarn, toneWarn,
 				func(bool) { a.unstageSelectedOrAll(t, true) }, func(bool) { a.unstageSelectedOrAll(t, false) })
 
-			a.fileSection(t, "待暂存", func() []fileChangeRow {
-				st := t.Status.Get()
-				var out []fileChangeRow
-				for _, f := range st.Unstaged {
-					out = append(out, fileChangeRow{File: f, Staged: false})
-				}
-				for _, f := range st.Untracked {
-					out = append(out, fileChangeRow{File: f, Staged: false})
-				}
-				return out
-			}, "工作区干净", "全部暂存", "暂存选中", toneSoft, toneStage,
+			a.fileSection(t, "待暂存", unstaged,
+				func() bool { return len(unstaged()) > 0 || bothEmpty() },
+				"工作区干净", "全部暂存", "暂存选中", toneSoft, toneStage,
 				func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
 
 			ui.Show(func() bool { return len(t.Status.Get().Conflicts) > 0 }, func() {
@@ -433,7 +483,8 @@ func (a *App) statusView(t *Tab) {
 						out = append(out, fileChangeRow{File: f, Staged: false})
 					}
 					return out
-				}, "", "全部暂存", "暂存选中", toneSoft, toneStage,
+				}, func() bool { return true },
+					"", "全部暂存", "暂存选中", toneSoft, toneStage,
 					func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
 			})
 		})
@@ -441,11 +492,20 @@ func (a *App) statusView(t *Tab) {
 	})
 }
 
-func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, empty,
+func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, grow func() bool, empty,
 	allLabel, selLabel string, allTone, selTone buttonTone,
 	allFn, selFn func(bool)) {
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline)).Children(func() {
+	ui.Column().Style(
+		// grow 为真时占满剩余高度；否则收成固定小高度，把空间让给有文件的列表。
+		s.Dynamic(func() s.Attr {
+			if grow() {
+				return s.Of(s.Grow(1), s.MinHeight(0))
+			}
+			return s.Of(s.Height(160), s.NoShrink(true))
+		}),
+		s.Width(s.Fill),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline),
+	).Children(func() {
 		ui.Row().Style(panelHeader).Children(func() {
 			ui.Text(title).Style(panelTitle,
 				s.TextColor(func() s.Color {
@@ -457,36 +517,67 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, emp
 			ui.Row().Style(countBadge).Children(func() {
 				ui.Text(func() string { return fmt.Sprint(len(list())) })
 			})
+			// 文件状态色图例：悬停 ? 即可看到各字母与颜色的含义。
+			if title == "已暂存" || title == "待暂存" {
+				// 徽章用 Row 容器居中子元素：Align/Justify 是容器属性，直接设在 Text 上对字形无效。
+				ui.Row().Style(
+					s.Width(15), s.Height(15), s.Radius(99), s.Align(s.Center), s.Justify(s.Center),
+					s.Background(colHover), s.Cursor(s.CursorPointer),
+				).Tooltip("文件状态：M 修改 · A 新增 · D 删除 · R 重命名 · C 复制 · ? 未跟踪 · ! 冲突").Children(func() {
+					ui.Text("?").Style(s.FontSize(10), s.FontWeight(s.Semibold), s.TextColor(colMuted))
+				})
+			}
 			ui.Spacer()
-			all := toneMiniButton(allLabel, allTone)
-			all.Disabled(func() bool { return len(list()) == 0 })
-			all.OnClick(func() { allFn(true) })
-			sel := toneMiniButton(selLabel, selTone)
-			sel.Disabled(func() bool {
-				sel := t.Selected.Get()
-				for _, r := range list() {
-					if sel[r.File.Path] {
-						return false
+			// 空列表时隐藏批量操作按钮，避免一排置灰按钮占据视觉空间。
+			ui.Show(func() bool { return len(list()) > 0 }, func() {
+				all := toneMiniButton(allLabel, allTone)
+				all.OnClick(func() { allFn(true) })
+				sel := toneMiniButton(selLabel, selTone)
+				sel.Disabled(func() bool {
+					sel := t.Selected.Get()
+					for _, r := range list() {
+						if sel[r.File.Path] {
+							return false
+						}
 					}
-				}
-				return true
+					return true
+				})
+				sel.OnClick(func() { selFn(false) })
 			})
-			sel.OnClick(func() { selFn(false) })
 		})
 		if title == "冲突" {
 			ui.Text("双击打开编辑器；解决冲突后必须暂存，再提交完成合并").
 				Style(s.FontSize(11), s.TextColor(colSecondary), s.Padding(0, 12, 6, 12),
 					s.Background(colSidebar))
 		}
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Gap(0), s.Padding(4, 0)).Children(func() {
-				ui.Show(func() bool { return len(list()) == 0 }, func() {
-					ui.Column().Style(s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center),
-						s.Gap(8), s.Padding(28, 12)).Children(func() {
-						ui.Icon(iconCheck).Style(s.Width(22), s.Height(22), s.TextColor(colMuted))
-						ui.Text(empty).Style(s.FontSize(12), s.TextColor(colMuted))
-					})
-				}, func() {
+		ui.Show(func() bool { return len(list()) == 0 }, func() {
+			// 空状态：图标徽章 + 主标题 + 副标题，按分区给出更贴合的引导。
+			// 用 Grow(1) 的普通 Column 撑满内容区并真正垂直居中；ScrollView 内按内容高度布局，无法居中。
+			badgeIcon, hint := iconCheck, ""
+			switch title {
+			case "已暂存":
+				badgeIcon = iconDoc
+				hint = "从待暂存中选择文件加入"
+			case "待暂存":
+				hint = "工作区很干净，无待暂存更改"
+			}
+			ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+				s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center),
+				s.Gap(9), s.Padding(16, 12)).Children(func() {
+				ui.Row().Style(
+					s.Width(44), s.Height(44), s.Radius(13),
+					s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Icon(badgeIcon).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+				})
+				ui.Text(empty).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+				if hint != "" {
+					ui.Text(hint).Style(s.FontSize(11), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+				}
+			})
+		}, func() {
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Gap(0), s.Padding(4, 0)).Children(func() {
 					ui.For(list, func(r fileChangeRow) string {
 						return fmt.Sprintf("%v|%s|%s|%v", title, r.File.Path, r.File.Status, r.File.PartiallyStaged)
 					}, func(r fileChangeRow) {
@@ -535,10 +626,10 @@ func (a *App) fileRow(t *Tab, r fileChangeRow) {
 			b.OnClick(func() { a.openFileInEditor(t, r.File.Path) })
 		} else if r.Staged {
 			b := toneGhostButton("取消暂存", toneWarn)
-			b.OnClick(func() { a.unstageFiles(t, []string{r.File.Path}) })
+			b.OnClick(func() { a.unstageFiles(t, []string{r.File.Path}, false) })
 		} else {
 			b := toneGhostButton("暂存", toneStage)
-			b.OnClick(func() { a.stageFiles(t, []string{r.File.Path}) })
+			b.OnClick(func() { a.stageFiles(t, []string{r.File.Path}, false) })
 		}
 	})
 	row.OnClick(func() { a.toggleFile(t, r.File.Path) })
@@ -555,12 +646,12 @@ func (a *App) fileRow(t *Tab, r fileChangeRow) {
 	row.ContextMenu(func(m *ui.Menu) {
 		m.Item("查看差异").OnClick(func() { a.openFileDiff(t, r.File.Path, r.Staged) })
 		if !r.Staged {
-			m.Item("暂存").OnClick(func() { a.stageFiles(t, []string{r.File.Path}) })
+			m.Item("暂存").OnClick(func() { a.stageFiles(t, []string{r.File.Path}, false) })
 			m.Item("丢弃更改…").Danger().OnClick(func() {
 				a.discardPaths(t, []string{r.File.Path})
 			})
 		} else {
-			m.Item("取消暂存").OnClick(func() { a.unstageFiles(t, []string{r.File.Path}) })
+			m.Item("取消暂存").OnClick(func() { a.unstageFiles(t, []string{r.File.Path}, false) })
 		}
 		m.Separator()
 		m.Item("在编辑器中打开").OnClick(func() { a.openFileInEditor(t, r.File.Path) })

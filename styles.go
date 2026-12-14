@@ -301,8 +301,22 @@ var (
 		s.Hover(s.Background(colHover)),
 		s.Checked(s.Background(colAccentDim), s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),
 	)
-	sideFilterBox = s.Of(s.Padding(6, 12, 10, 12), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline))
-	sideRow       = s.Of(
+	// 只留内边距：底部分隔线会和搜索框自身下边框叠成两条，显得四边粗细不一致。
+	sideFilterBox = s.Of(s.Padding(6, 12, 10, 12))
+	// filterInputBox 是侧栏的搜索框：Surface 底 + 描边 + 聚焦高亮，
+	// 左侧放大镜、右侧快捷键徽章/清空按钮都收在这一条里。
+	filterInputBox = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
+		s.Height(32), s.Padding(0, 9), s.Radius(8),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(colFieldBorder),
+		s.FocusWithin(s.BorderColor(colAccentBorder)),
+	)
+	filterHint = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(18), s.Padding(0, 6), s.Radius(5),
+		s.Background(colHover), s.NoShrink(true),
+	)
+	sideRow = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7), s.Padding(4, 8),
 		s.MinHeight(27), s.Radius(7), s.Cursor(s.CursorPointer), s.FontSize(12),
 		s.Hover(s.Background(colHover)),
@@ -352,7 +366,7 @@ var (
 
 	commitPanelStyle = s.Of(
 		s.Direction(s.Vertical), s.Gap(0), s.Padding(0, 14), s.Height(168), s.NoShrink(true),
-		s.Background(colSidebar), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colHairline),
+		s.Background(colSidebar),
 	)
 	commitHeader = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8),
 		s.Padding(11, 0, 9, 0), s.NoShrink(true))
@@ -395,6 +409,12 @@ var (
 	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(12), s.Radius(8),
 		s.BorderColor(colFieldBorder),
 		s.Focused(s.BorderColor(colAccentBorder)),
+	)
+	// remoteCardStyle 是远程仓库设置里每一项的卡片：浅底 + 描边 + 圆角，
+	// 把名称/地址字段收进独立容器，和多行裸输入框的表格观感区分开。
+	remoteCardStyle = s.Of(
+		s.Direction(s.Vertical), s.Width(s.Fill), s.Gap(8), s.Padding(12),
+		s.Radius(10), s.Background(colSidebar), s.BorderWidth(1), s.BorderColor(colHairline),
 	)
 	dlgFooter = s.Of(s.Direction(s.Horizontal), s.Gap(10), s.Justify(s.End), s.Padding(4, 0, 0, 0))
 	dlgTitle  = s.Of(s.FontSize(16), s.FontWeight(s.Semibold))

@@ -39,6 +39,9 @@ var (
 	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`)
 	// 排序用上下双向箭头，直观表达「调整顺序」，且与推送 / 拉取的单向上箭头区分。
 	iconSort = svgIcon(`<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>`)
+	// 侧边栏分组折叠标题的箭头：展开向下、折叠向右。
+	iconChevronDown  = svgIcon(`<path d="m6 9 6 6 6-6"/>`)
+	iconChevronRight = svgIcon(`<path d="m9 6 6 6-6 6"/>`)
 )
 
 func (a *App) view() {

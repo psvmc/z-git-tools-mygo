@@ -93,8 +93,8 @@ func newTab(path string, info models.RepoInfo) *Tab {
 		Locate:           ui.NewSignal(""),
 		SelectedCommit:   ui.NewSignal(""),
 		ExpandedBranches: ui.NewSignal(true),
-		ExpandedTags:     ui.NewSignal(true),
-		ExpandedRemotes:  ui.NewSignal(true),
+		ExpandedTags:     ui.NewSignal(false),
+		ExpandedRemotes:  ui.NewSignal(false),
 	}
 }
 

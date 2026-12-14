@@ -35,7 +35,17 @@ func dialogBounds(panel ui.Element, w, h float32) {
 }
 
 func dialogButtons(cancel func(), okLabel string, ok func(), disabled func() bool) {
+	dialogButtonsLeading(nil, cancel, okLabel, ok, disabled)
+}
+
+// dialogButtonsLeading 与 dialogButtons 相同，但可在页脚左侧放一个操作
+// （如“添加远程仓库”），取消/确定仍靠右。
+func dialogButtonsLeading(leading func(), cancel func(), okLabel string, ok func(), disabled func() bool) {
 	ui.Row().Style(dlgFooter).Children(func() {
+		if leading != nil {
+			leading()
+			ui.Spacer()
+		}
 		ui.Button("取消").Style(
 			s.Height(30), s.Padding(0, 14), s.Radius(8),
 			s.BorderWidth(1), s.BorderColor(toneSoft.border), s.Background(toneSoft.bg),
@@ -199,31 +209,83 @@ func remoteNames(list []models.RemoteInfo) []string {
 
 func (a *App) remoteSettingsDialog() {
 	ui.Dialog(a.dialogRemoteSettings, func(panel ui.Element) {
-		dialogBounds(panel, 760, 520)
-		panel.Style(s.Gap(10))
+		dialogBounds(panel, 620, 560)
+		panel.Style(s.Gap(14))
 		panel.Label("仓库设置")
-		ui.Text("远程仓库").Style(dlgTitle)
-		ui.Text("名称与地址均不能为空；修改名称会先删除旧远程再添加新远程。").Style(smallText)
-		ui.Row().Style(panelHeader).Children(func() {
-			ui.Text("名称").Style(s.Width(140), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			ui.Text("地址").Style(s.Grow(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			ui.Text("").Style(s.Width(60))
+
+		// 标题区：图标徽章 + 标题 + 说明，和设置类弹窗的设计语言一致。
+		ui.Row().Style(dialogRow).Children(func() {
+			ui.Row().Style(
+				s.Width(36), s.Height(36), s.Radius(10),
+				s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Icon(iconFetch).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(3)).Children(func() {
+				ui.Text("远程仓库").Style(dlgTitle)
+				ui.Text("管理此仓库的远程地址；名称与地址均不能为空，修改名称会先删除旧远程再添加。").Style(smallText)
+			})
 		})
+
+		// 每个远程做成独立卡片：顶部是名称与删除，内部是带边框的名称/地址输入框。
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+				// 打开时焦点落在第一张卡片的地址框：AutoFocus 只在首次显示时触发一次，
+				// 且仅挂在第一行，避免多行时互相抢焦点。
+				focusURL := true
 				ui.For(a.remoteRows, func(r *remoteRowState) string { return fmt.Sprint(r) }, func(r *remoteRowState) {
-					ui.Row().Style(fileRowStyle).Hidden(r.deleted).Children(func() {
-						ui.TextInput(r.name).Style(s.Width(140), s.FontSize(12))
-						ui.TextInput(r.url).Style(s.Grow(1), s.FontSize(12))
-						ui.Button("删除").OnClick(func() { r.deleted.Set(true) })
+					ui.Show(func() bool { return !r.deleted.Get() }, func() {
+						ui.Column().Style(remoteCardStyle).Children(func() {
+							ui.Row().Style(dialogRow).Children(func() {
+								ui.Icon(iconFetch).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent))
+								ui.Text(func() string {
+									if n := strings.TrimSpace(r.name.Get()); n != "" {
+										return n
+									}
+									return "新远程"
+								}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+								del := toneMiniButton("删除", toneDanger)
+								del.OnClick(func() { r.deleted.Set(true) })
+							})
+							formRow("名称", func() {
+								ui.TextInput(r.name).Placeholder("例如 origin").Style(formInput)
+							})
+							formRow("地址", func() {
+								url := ui.TextInput(r.url).Placeholder("https://github.com/user/repo.git").Style(formInput)
+								if focusURL {
+									// Focus 对尚未显示的控件会延后到它出现时再取焦点，
+									// 适合包在 Show 里的卡片；仅第一行，避免多行抢焦点。
+									url.Focus()
+									focusURL = false
+								}
+							})
+						})
+					})
+				})
+				// 没有任何有效远程时给出引导，避免只剩一个空列表区域。
+				ui.Show(func() bool {
+					for _, r := range a.remoteRows.Get() {
+						if !r.deleted.Get() {
+							return false
+						}
+					}
+					return true
+				}, func() {
+					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center),
+						s.Gap(8), s.Padding(24, 12)).Children(func() {
+						ui.Icon(iconFetch).Style(s.Width(28), s.Height(28), s.TextColor(colMuted))
+						ui.Text("还没有远程仓库").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+						ui.Text("点击下方「添加远程仓库」开始配置").Style(smallText)
 					})
 				})
 			})
 		})
-		ui.Row().Style(dialogRow).Children(func() {
-			ui.Button("添加远程仓库").OnClick(func() { a.addRemoteRow() })
-		})
-		dialogButtons(func() { a.dialogRemoteSettings.Set(false) }, "保存", func() {
+
+		// 「添加远程仓库」放在页脚左侧，取消/保存仍靠右。
+		dialogButtonsLeading(func() {
+			add := toneButton("添加远程仓库", toneClone, iconPlus)
+			add.OnClick(func() { a.addRemoteRow() })
+		}, func() { a.dialogRemoteSettings.Set(false) }, "保存", func() {
 			if t := a.active(); t != nil {
 				a.saveRemoteRows(t)
 			}
