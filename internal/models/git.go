@@ -68,6 +68,9 @@ type CommitChanges struct {
 type RemoteInfo struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
+	// ConfigURL 是 .git/config 里的原始地址；URL 是 git 解析后的有效地址
+	// （可能被 url.<base>.insteadOf 改写成镜像）。界面显示和编辑用 ConfigURL。
+	ConfigURL string `json:"configUrl"`
 }
 
 type TabSession struct {

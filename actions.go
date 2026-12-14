@@ -976,7 +976,7 @@ func (a *App) openRemoteSettings(t *Tab) {
 	rows := make([]*remoteRowState, 0, len(t.Remotes.Peek()))
 	for _, r := range t.Remotes.Peek() {
 		rows = append(rows, &remoteRowState{
-			name: ui.NewSignal(r.Name), url: ui.NewSignal(r.URL),
+			name: ui.NewSignal(r.Name), url: ui.NewSignal(remoteConfigURL(r)),
 			original: r.Name, deleted: ui.NewSignal(false),
 		})
 	}
@@ -1002,7 +1002,7 @@ func (a *App) addRemoteRow() {
 func (a *App) saveRemoteRows(t *Tab) {
 	orig := map[string]string{}
 	for _, r := range a.remoteOrigin {
-		orig[r.Name] = r.URL
+		orig[r.Name] = remoteConfigURL(r)
 	}
 	seen := map[string]bool{}
 	var add, remove, update []remoteEdit
@@ -1039,4 +1039,13 @@ func (a *App) saveRemoteRows(t *Tab) {
 		}
 	}
 	a.saveRemotes(t, add, remove, update)
+}
+
+// remoteConfigURL 返回远程配置里的原始地址，缺失时退回 git 解析后的有效地址。
+// 设置界面要显示和编辑原始值，否则被 url.<base>.insteadOf 改写过的地址会盖掉用户的修改。
+func remoteConfigURL(r models.RemoteInfo) string {
+	if u := strings.TrimSpace(r.ConfigURL); u != "" {
+		return u
+	}
+	return r.URL
 }

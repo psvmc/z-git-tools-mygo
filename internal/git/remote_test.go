@@ -73,6 +73,34 @@ func TestGetRemotesUsesFetchURLForDisplay(t *testing.T) {
 	}
 }
 
+func TestGetRemotesReportsRawConfigURL(t *testing.T) {
+	repoPath := initTestRepo(t)
+
+	const configURL = "https://example.com/repo.git"
+	const mirror = "https://mirror.example/"
+	if _, err := Run(repoPath, "remote", "add", "origin", configURL); err != nil {
+		t.Fatalf("add remote: %v", err)
+	}
+	// url.<base>.insteadOf rewrites the configured URL, as a mirror setup does.
+	if _, err := Run(repoPath, "config", "url."+mirror+".insteadOf", "https://example.com/"); err != nil {
+		t.Fatalf("set insteadOf: %v", err)
+	}
+
+	remotes, err := GetRemotes(repoPath)
+	if err != nil {
+		t.Fatalf("GetRemotes: %v", err)
+	}
+	if len(remotes) != 1 {
+		t.Fatalf("remotes len = %d, want 1", len(remotes))
+	}
+	if want := mirror + "repo.git"; remotes[0].URL != want {
+		t.Fatalf("effective URL = %q, want %q", remotes[0].URL, want)
+	}
+	if remotes[0].ConfigURL != configURL {
+		t.Fatalf("config URL = %q, want %q", remotes[0].ConfigURL, configURL)
+	}
+}
+
 func TestResolvePushRemoteUsesUpstream(t *testing.T) {
 	repoPath := initTestRepo(t)
 	configureTestUser(t, repoPath)

@@ -10,6 +10,9 @@ import (
 
 const remoteNetworkTimeout = 120 * time.Second
 
+// GetRemotes 读取仓库的远程列表。URL 是 git 解析后的有效地址（会应用
+// url.<base>.insteadOf 改写，网络与凭据逻辑要用它）；ConfigURL 是配置里的原始地址，
+// 供设置界面显示和保存，否则用户把地址改成 GitHub 后，界面又会显示回镜像地址。
 func GetRemotes(repoPath string) ([]models.RemoteInfo, error) {
 	output, err := Run(repoPath, "remote", "-v")
 	if err != nil {
@@ -48,6 +51,8 @@ func GetRemotes(repoPath string) ([]models.RemoteInfo, error) {
 		}
 	}
 
+	configURLs := remoteConfigURLs(repoPath)
+
 	remotes := make([]models.RemoteInfo, 0, len(order))
 	for _, name := range order {
 		entry := entries[name]
@@ -55,13 +60,35 @@ func GetRemotes(repoPath string) ([]models.RemoteInfo, error) {
 		if displayURL == "" {
 			displayURL = entry.pushURL
 		}
+		configURL := configURLs[name]
+		if configURL == "" {
+			configURL = displayURL
+		}
 		remotes = append(remotes, models.RemoteInfo{
-			Name: name,
-			URL:  displayURL,
+			Name:      name,
+			URL:       displayURL,
+			ConfigURL: configURL,
 		})
 	}
 
 	return remotes, nil
+}
+
+// remoteConfigURLs 返回每个远程配置里的原始地址，不经 insteadOf 改写。
+func remoteConfigURLs(repoPath string) map[string]string {
+	urls := make(map[string]string)
+	out := RunOptional(repoPath, "config", "--get-regexp", `^remote\..*\.url$`)
+	for _, line := range strings.Split(out, "\n") {
+		key, url, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		name := strings.TrimSuffix(strings.TrimPrefix(key, "remote."), ".url")
+		if _, seen := urls[name]; !seen {
+			urls[name] = strings.TrimSpace(url)
+		}
+	}
+	return urls
 }
 
 // ensureRemotePushURL aligns push URL with fetch URL when they diverge.
