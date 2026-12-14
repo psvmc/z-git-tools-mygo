@@ -1,6 +1,6 @@
 # ZGit (z-git-tools-mygo)
 
-基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.8.16`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
+基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.9.0`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
 
 原生 UI 意味着不依赖 WebView2 / WebKit、也不需要 Node.js 与前端构建，单个 Go 程序即可运行。
 
@@ -115,20 +115,28 @@ go tool mygo build -platform darwin/universal
 
 ## 发布（GitHub Actions）
 
+### 版本号规则
+
+版本号形如 `主.次.修订`（如 `1.9.0`），每次发布同时改 `mygo.json`、`version.go` 与 `CHANGELOG.md`：
+
+- **新增功能**：中间位加 1，修订位归零（如 `1.8.16` → `1.9.0`）
+- **仅样式调整或 BUG 修正**：第三位加 1（如 `1.8.16` → `1.8.17`）
+- 同一次发布里既有新功能又有样式/修复时，按新增功能处理
+
 工作流：`.github/workflows/release-all.yml`（与上级项目同名），三平台矩阵构建后发布到**当前仓库**的 GitHub Release：
 
 1. 更新 `mygo.json` 的 `version`、`version.go` 的 `Version` 与 `CHANGELOG.md`（必须包含 `## <版本>` 小节，否则构建会报错），提交推送
 2. 创建并推送 tag：**必须以 `v` 开头**（应用内更新的清单地址是 `releases/download/v<版本>/…`）：
 
 ```bash
-git tag v1.8.16
-git push origin v1.8.16
+git tag v1.9.0
+git push origin v1.9.0
 ```
 
 3. 触发工作流（也可在 Actions 页面手动运行 `Release All Platforms`，`tag` 填相同值）：
 
 ```bash
-gh workflow run release-all.yml --ref main -f tag=v1.8.16
+gh workflow run release-all.yml --ref main -f tag=v1.9.0
 gh run list --workflow=release-all.yml --limit 1
 # 拿到运行 ID 后跟踪进度
 gh run watch <run-id>
