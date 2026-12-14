@@ -68,7 +68,7 @@ func (a *App) toolbarView(t *Tab) {
 		gitUser.OnClick(func() { a.openGitUserDialog(t) })
 
 		logBtn := toneButton("提交日志", toneSoft, iconDoc)
-		logBtn.Style(s.MinWidth(96), s.FontWeight(s.Semibold))
+		logBtn.Style(s.MinWidth(96))
 		logBtn.Disabled(disabled)
 		logBtn.Tooltip("按提交人和时间区间查看提交消息")
 		logBtn.OnClick(func() { a.openCommitLog(t) })
@@ -89,8 +89,8 @@ func (a *App) toolbarView(t *Tab) {
 func toneIconBtn(tone buttonTone, icon *ui.SVG, tip string, busy func() bool, fn func()) {
 	b := ui.Row().Style(
 		s.Width(30), s.Height(30), s.Radius(8), s.Align(s.Center), s.Justify(s.Center),
-		s.Cursor(s.CursorPointer), s.BorderWidth(1),
-		s.Background(tone.bg), s.BorderColor(tone.border),
+		s.Cursor(s.CursorPointer), btnBorder,
+		s.Background(tone.bg), btnBorderLine(tone.border),
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover)),
 		s.Pressed(s.Background(tone.bgPressed)),
 	).Label(tip).Tooltip(tip).Children(func() {
@@ -727,7 +727,7 @@ func (a *App) commitPanel(t *Tab) {
 			})
 			ui.Spacer()
 			ui.PrimaryButton("提交").Style(
-				s.Height(30), s.MinWidth(64), s.Radius(8), s.FontSize(12), s.FontWeight(s.Medium),
+				s.Height(30), s.MinWidth(64), s.Radius(8), s.FontSize(12), btnFontWeight,
 			).Disabled(func() bool { return !canCommit(t) }).OnClick(func() { a.commitActive(false) })
 
 			hasRemote := func() bool {
@@ -740,7 +740,7 @@ func (a *App) commitPanel(t *Tab) {
 			}
 			ui.Show(hasRemote, func() {
 				btn := ui.Button("提交并推送").Style(
-					s.Height(30), s.MinWidth(96), s.Radius(8), s.FontSize(12), s.FontWeight(s.Medium),
+					s.Height(30), s.MinWidth(96), s.Radius(8), s.FontSize(12), btnFontWeight,
 					s.BorderWidth(0), s.TextColor(white),
 					s.Background(s.LightDark(s.Hex("#2563eb"), s.Hex("#2563eb"))),
 					s.Hover(s.Background(s.Hex("#1d4ed8"))),

@@ -160,12 +160,25 @@ var (
 	}
 )
 
+// 所有按钮共用同一字重与更轻的边线：字重统一为 Medium，边线 0.5px。
+// mygo 把边线宽度下限钳到 1 设备像素，所以再淡化边线颜色，让它在 1× 屏上也显细。
+var (
+	btnFontWeight = s.FontWeight(s.Medium)
+	btnBorder     = s.BorderWidth(0.5)
+)
+
+// btnBorderLine 返回淡化后的按钮边线颜色，视觉上更细、不抢内容。
+func btnBorderLine(c s.Color) s.Attr { return s.BorderColor(c.Alpha(0.55)) }
+
+// btnPlainBorder 是沿用 mygo 默认外观的普通按钮所用的淡化边线。
+var btnPlainBorder = btnBorderLine(s.Palette.Border)
+
 // toneButtonStyle 是 toneButton 一类按钮的共用外观。
 func toneButtonStyle(tone buttonTone) s.Attr {
 	return s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(30), s.Padding(0, 11),
-		s.Radius(8), s.BorderWidth(1), s.BorderColor(tone.border),
-		s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(12), s.FontWeight(s.Medium),
+		s.Radius(8), btnBorder, btnBorderLine(tone.border),
+		s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(12), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed), s.BorderColor(tone.borderHover)),
 	)
@@ -205,8 +218,8 @@ func toneButtonBusy(label string, tone buttonTone, icon *ui.SVG, busy func() boo
 func toneMiniButton(label string, tone buttonTone) ui.Element {
 	return ui.Button(label).Style(
 		s.Height(24), s.Padding(0, 9), s.Radius(7),
-		s.BorderWidth(1), s.BorderColor(tone.border), s.Background(tone.bg),
-		s.TextColor(tone.text), s.FontSize(11), s.FontWeight(s.Medium),
+		btnBorder, btnBorderLine(tone.border), s.Background(tone.bg),
+		s.TextColor(tone.text), s.FontSize(11), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed)),
 	)
@@ -227,9 +240,9 @@ func tonePill(label string, tone buttonTone) ui.Element {
 func toneGhostButton(label string, tone buttonTone) ui.Element {
 	return ui.Button(label).Style(
 		s.Height(24), s.Padding(0, 9), s.Radius(7),
-		s.BorderWidth(1), s.BorderColor(s.Transparent), s.Background(s.Transparent),
-		s.TextColor(colSecondary), s.FontSize(11), s.FontWeight(s.Medium),
-		s.Hover(s.Background(tone.bg), s.BorderColor(tone.border), s.TextColor(tone.text)),
+		btnBorder, s.BorderColor(s.Transparent), s.Background(s.Transparent),
+		s.TextColor(colSecondary), s.FontSize(11), btnFontWeight,
+		s.Hover(s.Background(tone.bg), btnBorderLine(tone.border), s.TextColor(tone.text)),
 		s.Pressed(s.Background(tone.bgPressed)),
 	)
 }

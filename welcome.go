@@ -186,7 +186,7 @@ var primaryBtnStyle = s.Of(
 	s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
 	s.Height(36), s.Padding(0, 18), s.Radius(9), s.Cursor(s.CursorPointer),
 	s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
-	s.FontSize(13), s.FontWeight(s.Medium),
+	s.FontSize(13), btnFontWeight,
 	s.Hover(s.Background(s.Palette.AccentHover)),
 	s.Pressed(s.Background(s.Palette.AccentPressed)),
 )
@@ -196,8 +196,8 @@ func toneBlockButton[V ui.StringValue](label V, tone buttonTone, icon *ui.SVG) u
 	b := ui.Button("").Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
 		s.Width(s.Fill), s.Height(34), s.Padding(0, 11), s.Radius(8),
-		s.BorderWidth(1), s.BorderColor(tone.border), s.Background(tone.bg),
-		s.TextColor(tone.text), s.FontSize(12), s.FontWeight(s.Medium),
+		btnBorder, btnBorderLine(tone.border), s.Background(tone.bg),
+		s.TextColor(tone.text), s.FontSize(12), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed)),
 	)
