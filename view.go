@@ -91,7 +91,9 @@ func (a *App) view() {
 	ui.Effect(func() {
 		_ = a.recent.Get()
 		_ = a.tabs.Get()
-		a.loadRecentStatus()
+		// 检查会写 recentBusy / recentStat，不能在 Effect 里同步执行
+		// （mygo 会提示在组件体内写信号），投递到主线程队列后再跑。
+		a.ui(a.loadRecentStatus)
 	})
 }
 
