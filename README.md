@@ -1,6 +1,6 @@
 # ZGit (z-git-tools-mygo)
 
-基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.8.12`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
+基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.8.13`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
 
 原生 UI 意味着不依赖 WebView2 / WebKit、也不需要 Node.js 与前端构建，单个 Go 程序即可运行。
 
@@ -49,6 +49,7 @@
 ### 其他
 
 - **提交日志查询**：按提交人与日期区间（默认本周一至今）输出提交消息
+- **单实例运行**：应用已打开时再次启动不会重复开启，而是唤起并激活已有窗口（最小化时自动还原）
 - 在文件管理器中打开项目文件夹、用配置的编辑器打开文件、复制路径
 - Git 用户信息、Git 凭据（凭据管理器）设置
 - 系统设置：主题、自动刷新间隔、默认编辑器、当前版本与作者信息；首页可设置默认主分支（同步写入 `git config --global init.defaultBranch`）
@@ -120,14 +121,14 @@ go tool mygo build -platform darwin/universal
 2. 创建并推送 tag：**必须以 `v` 开头**（应用内更新的清单地址是 `releases/download/v<版本>/…`）：
 
 ```bash
-git tag v1.8.12
-git push origin v1.8.12
+git tag v1.8.13
+git push origin v1.8.13
 ```
 
 3. 触发工作流（也可在 Actions 页面手动运行 `Release All Platforms`，`tag` 填相同值）：
 
 ```bash
-gh workflow run release-all.yml --ref main -f tag=v1.8.12
+gh workflow run release-all.yml --ref main -f tag=v1.8.13
 gh run list --workflow=release-all.yml --limit 1
 # 拿到运行 ID 后跟踪进度
 gh run watch <run-id>
