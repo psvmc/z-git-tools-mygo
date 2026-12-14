@@ -254,7 +254,7 @@ var (
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7), s.Padding(0, 13), s.Height(30),
 		s.MaxWidth(240), s.Radius(8), s.Cursor(s.CursorPointer),
 		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(s.Transparent),
-		s.TextColor(colSecondary), s.FontSize(13), s.FontWeight(s.Medium),
+		s.TextColor(colSecondary), s.FontSize(14), s.FontWeight(s.Medium),
 		s.Hover(s.Background(colTabHover), s.TextColor(s.Palette.Text)),
 		s.Checked(s.Background(colAccentDim), s.BorderColor(colAccentBorder),
 			s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),

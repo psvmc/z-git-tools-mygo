@@ -741,7 +741,7 @@ func (a *App) tabOrderDialog() {
 			ui.Text(func() string { return strconv.Itoa(r.Index() + 1) }).
 				Style(s.Width(16), s.FontSize(11), s.TextColor(colMuted))
 			ui.Column().Style(s.Direction(s.Vertical), s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Text(t.Name).Style(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true))
+				ui.Text(t.Name).Style(s.FontSize(14), s.FontWeight(s.Medium), s.SingleLine(true))
 				ui.Text(t.Path).Style(s.FontSize(11), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
 			})
 			ui.Show(func() bool { return a.activeID.Get() == t.ID }, func() {
@@ -945,30 +945,32 @@ func formatSize(n int64) string {
 }
 
 func (a *App) batchProgressOverlay() {
-	ui.Column().Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.25)), s.ZIndex(920),
-	).Hidden(func() bool { return !a.batchProg.Get().Active }).Children(func() {
-		ui.Column().Style(s.Width(400), s.Padding(22), s.Gap(12), s.Radius(14),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
-			s.Shadow(shadowDialog)).Children(func() {
-			ui.Text(func() string {
-				if a.batchProg.Get().Current == 0 {
-					return "正在同步"
-				}
-				return "批量同步"
-			}).Style(s.FontWeight(s.Bold), s.FontSize(15))
-			ui.Text(func() string {
-				p := a.batchProg.Get()
-				return fmt.Sprintf("%d / %d", min(p.Current+1, p.Total), p.Total)
-			}).Style(s.FontSize(24), s.FontWeight(s.Bold))
-			ui.Text(func() string { return a.batchProg.Get().Name }).Style(smallText)
-			ui.ProgressBar(func() float64 {
-				p := a.batchProg.Get()
-				if p.Total == 0 {
-					return 0
-				}
-				return float64(p.Current+1) / float64(p.Total)
+	ui.Overlay(func() {
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.25)),
+		).Hidden(func() bool { return !a.batchProg.Get().Active }).Modal().Children(func() {
+			ui.Column().Style(s.Width(400), s.Padding(22), s.Gap(12), s.Radius(14),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+				s.Shadow(shadowDialog)).Children(func() {
+				ui.Text(func() string {
+					if a.batchProg.Get().Current == 0 {
+						return "正在同步"
+					}
+					return "批量同步"
+				}).Style(s.FontWeight(s.Bold), s.FontSize(15))
+				ui.Text(func() string {
+					p := a.batchProg.Get()
+					return fmt.Sprintf("%d / %d", min(p.Current+1, p.Total), p.Total)
+				}).Style(s.FontSize(24), s.FontWeight(s.Bold))
+				ui.Text(func() string { return a.batchProg.Get().Name }).Style(smallText)
+				ui.ProgressBar(func() float64 {
+					p := a.batchProg.Get()
+					if p.Total == 0 {
+						return 0
+					}
+					return float64(p.Current+1) / float64(p.Total)
+				})
 			})
 		})
 	})
@@ -976,93 +978,95 @@ func (a *App) batchProgressOverlay() {
 
 func (a *App) commitPushOverlay() {
 	steps := []string{"提交", "推送", "刷新"}
-	ui.Column().Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.32)), s.ZIndex(930),
-	).Hidden(func() bool { return !a.dialogCommitPush.Get() }).Children(func() {
+	ui.Overlay(func() {
 		ui.Column().Style(
-			s.Width(460), s.Padding(22), s.Gap(16), s.Radius(14),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
-			s.Shadow(shadowDialog),
-		).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
-				ui.Row().Style(
-					s.Width(36), s.Height(36), s.Radius(11), s.Background(colAccentDim),
-					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-				).Children(func() {
-					ui.Icon(iconPush).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
-				})
-				ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
-					ui.Text("提交并推送").Style(s.FontSize(15), s.FontWeight(s.Semibold))
-					ui.Text("正在依次提交、推送并刷新状态，完成前请不要关闭窗口。").
-						Style(s.FontSize(11), s.TextColor(colMuted), s.MaxLines(2))
-				})
-			})
-
-			// 步骤用胶囊表示进度：已完成打勾、进行中强调色、未开始灰字。
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
-				for i, label := range steps {
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.32)),
+		).Hidden(func() bool { return !a.dialogCommitPush.Get() }).Modal().Children(func() {
+			ui.Column().Style(
+				s.Width(460), s.Padding(22), s.Gap(16), s.Radius(14),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+				s.Shadow(shadowDialog),
+			).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
 					ui.Row().Style(
-						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
-						s.Height(28), s.Padding(0, 11), s.Radius(99), s.BorderWidth(1),
-						s.FontSize(12), s.FontWeight(s.Medium),
-						s.BorderColor(func() s.Color {
-							switch {
-							case a.commitPushStep.Get() > i:
-								return colAccentBorder
-							case a.commitPushStep.Get() == i:
-								return s.Palette.Accent
-							}
-							return colBorderLight
-						}),
-						s.Background(func() s.Color {
-							switch {
-							case a.commitPushStep.Get() > i:
-								return colAccentDim
-							case a.commitPushStep.Get() == i:
-								return colAccentSel
-							}
-							return s.Transparent
-						}),
-						s.TextColor(func() s.Color {
-							if a.commitPushStep.Get() >= i {
-								return s.Palette.Accent
-							}
-							return colMuted
-						}),
+						s.Width(36), s.Height(36), s.Radius(11), s.Background(colAccentDim),
+						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 					).Children(func() {
-						ui.Show(func() bool { return a.commitPushStep.Get() > i }, func() {
-							ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.Accent))
-						}, func() {
-							ui.Box().Style(
-								s.Width(6), s.Height(6), s.Radius(99),
-								s.Background(func() s.Color {
-									if a.commitPushStep.Get() == i {
-										return s.Palette.Accent
-									}
-									return colMuted
-								}),
-							)
-						})
-						ui.Text(label)
+						ui.Icon(iconPush).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
 					})
-					if i < len(steps)-1 {
-						ui.Box().Style(
-							s.Width(12), s.Height(2), s.Radius(99),
-							s.Background(func() s.Color {
-								if a.commitPushStep.Get() > i {
+					ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+						ui.Text("提交并推送").Style(s.FontSize(15), s.FontWeight(s.Semibold))
+						ui.Text("正在依次提交、推送并刷新状态，完成前请不要关闭窗口。").
+							Style(s.FontSize(11), s.TextColor(colMuted), s.MaxLines(2))
+					})
+				})
+
+				// 步骤用胶囊表示进度：已完成打勾、进行中强调色、未开始灰字。
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+					for i, label := range steps {
+						ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
+							s.Height(28), s.Padding(0, 11), s.Radius(99), s.BorderWidth(1),
+							s.FontSize(12), s.FontWeight(s.Medium),
+							s.BorderColor(func() s.Color {
+								switch {
+								case a.commitPushStep.Get() > i:
+									return colAccentBorder
+								case a.commitPushStep.Get() == i:
 									return s.Palette.Accent
 								}
 								return colBorderLight
 							}),
-						)
+							s.Background(func() s.Color {
+								switch {
+								case a.commitPushStep.Get() > i:
+									return colAccentDim
+								case a.commitPushStep.Get() == i:
+									return colAccentSel
+								}
+								return s.Transparent
+							}),
+							s.TextColor(func() s.Color {
+								if a.commitPushStep.Get() >= i {
+									return s.Palette.Accent
+								}
+								return colMuted
+							}),
+						).Children(func() {
+							ui.Show(func() bool { return a.commitPushStep.Get() > i }, func() {
+								ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.Accent))
+							}, func() {
+								ui.Box().Style(
+									s.Width(6), s.Height(6), s.Radius(99),
+									s.Background(func() s.Color {
+										if a.commitPushStep.Get() == i {
+											return s.Palette.Accent
+										}
+										return colMuted
+									}),
+								)
+							})
+							ui.Text(label)
+						})
+						if i < len(steps)-1 {
+							ui.Box().Style(
+								s.Width(12), s.Height(2), s.Radius(99),
+								s.Background(func() s.Color {
+									if a.commitPushStep.Get() > i {
+										return s.Palette.Accent
+									}
+									return colBorderLight
+								}),
+							)
+						}
 					}
-				}
-			})
+				})
 
-			ui.Text(func() string { return a.commitPushText.Get() }).Style(
-				s.FontSize(12), s.TextColor(colSecondary), s.MinHeight(18),
-			)
+				ui.Text(func() string { return a.commitPushText.Get() }).Style(
+					s.FontSize(12), s.TextColor(colSecondary), s.MinHeight(18),
+				)
+			})
 		})
 	})
 }
@@ -1130,43 +1134,45 @@ func (a *App) updateDialog() {
 
 // updateOverlay 展示更新下载进度。
 func (a *App) updateOverlay() {
-	ui.Column().Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.32)), s.ZIndex(930),
-	).Hidden(func() bool { return !a.updateBusy.Get() }).Children(func() {
+	ui.Overlay(func() {
 		ui.Column().Style(
-			s.Width(420), s.Padding(22), s.Gap(14), s.Radius(14),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
-			s.Shadow(shadowDialog),
-		).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
-				ui.Row().Style(
-					s.Width(36), s.Height(36), s.Radius(11), s.Background(colAccentDim),
-					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-				).Children(func() {
-					ui.Icon(iconDownload).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.32)),
+		).Hidden(func() bool { return !a.updateBusy.Get() }).Modal().Children(func() {
+			ui.Column().Style(
+				s.Width(420), s.Padding(22), s.Gap(14), s.Radius(14),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+				s.Shadow(shadowDialog),
+			).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+					ui.Row().Style(
+						s.Width(36), s.Height(36), s.Radius(11), s.Background(colAccentDim),
+						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+					).Children(func() {
+						ui.Icon(iconDownload).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+						ui.Text("正在下载更新").Style(s.FontSize(15), s.FontWeight(s.Semibold))
+						ui.Text("下载并校验完成后会替换当前版本并自动重启。").
+							Style(s.FontSize(11), s.TextColor(colMuted), s.MaxLines(2))
+					})
 				})
-				ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
-					ui.Text("正在下载更新").Style(s.FontSize(15), s.FontWeight(s.Semibold))
-					ui.Text("下载并校验完成后会替换当前版本并自动重启。").
-						Style(s.FontSize(11), s.TextColor(colMuted), s.MaxLines(2))
+				ui.ProgressBar(func() float64 {
+					p := a.updateProg.Get()
+					if p.Total <= 0 {
+						return 0
+					}
+					return float64(p.Done) / float64(p.Total)
 				})
+				ui.Text(func() string {
+					p := a.updateProg.Get()
+					if p.Total <= 0 {
+						return "正在准备下载…"
+					}
+					percent := int(float64(p.Done) * 100 / float64(p.Total))
+					return fmt.Sprintf("%d%% · %s / %s", percent, formatSize(p.Done), formatSize(p.Total))
+				}).Style(s.FontSize(12), s.TextColor(colSecondary), s.MinHeight(18))
 			})
-			ui.ProgressBar(func() float64 {
-				p := a.updateProg.Get()
-				if p.Total <= 0 {
-					return 0
-				}
-				return float64(p.Done) / float64(p.Total)
-			})
-			ui.Text(func() string {
-				p := a.updateProg.Get()
-				if p.Total <= 0 {
-					return "正在准备下载…"
-				}
-				percent := int(float64(p.Done) * 100 / float64(p.Total))
-				return fmt.Sprintf("%d%% · %s / %s", percent, formatSize(p.Done), formatSize(p.Total))
-			}).Style(s.FontSize(12), s.TextColor(colSecondary), s.MinHeight(18))
 		})
 	})
 }

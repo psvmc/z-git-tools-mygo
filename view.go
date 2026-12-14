@@ -37,9 +37,8 @@ var (
 	iconMerge    = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v3a4 4 0 0 0 4 4h5"/>`)
 	iconCheck    = svgIcon(`<path d="M20 6 9 17l-5-5"/>`)
 	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`)
-	// 排序用「两行列表 + 向下箭头」：比双人字箭头在 15px 下更清晰，
-	// 也不会与推送 / 拉取的上下箭头混淆。
-	iconSort = svgIcon(`<path d="M4 6h9"/><path d="M4 11h6"/><path d="M17 4v14"/><path d="m13 14 4 4 4-4"/>`)
+	// 排序用上下双向箭头，直观表达「调整顺序」，且与推送 / 拉取的单向上箭头区分。
+	iconSort = svgIcon(`<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>`)
 )
 
 func (a *App) view() {
@@ -183,20 +182,22 @@ func (a *App) tabBar() {
 }
 
 func (a *App) busyOverlay() {
-	ui.Column().Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center),
-		s.Background(s.RGBA(0, 0, 0, 0.32)), s.ZIndex(900),
-	).Hidden(func() bool { return !a.busy.Get() }).Children(func() {
-		ui.Row().Style(
-			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
-			s.Padding(12, 20), s.Radius(12),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
-			s.Shadow(shadowDialog),
-		).Children(func() {
-			ui.Spinner()
-			ui.Text(func() string { return a.busyMsg.Get() }).
-				Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+	ui.Overlay(func() {
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(s.RGBA(0, 0, 0, 0.32)),
+		).Hidden(func() bool { return !a.busy.Get() }).Modal().Children(func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
+				s.Padding(12, 20), s.Radius(12),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+				s.Shadow(shadowDialog),
+			).Children(func() {
+				ui.Spinner()
+				ui.Text(func() string { return a.busyMsg.Get() }).
+					Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+			})
 		})
 	})
 }
