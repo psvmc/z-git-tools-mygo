@@ -1,6 +1,6 @@
 # ZGit (z-git-tools-mygo)
 
-基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.8.15`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
+基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.8.16`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
 
 原生 UI 意味着不依赖 WebView2 / WebKit、也不需要 Node.js 与前端构建，单个 Go 程序即可运行。
 
@@ -121,14 +121,14 @@ go tool mygo build -platform darwin/universal
 2. 创建并推送 tag：**必须以 `v` 开头**（应用内更新的清单地址是 `releases/download/v<版本>/…`）：
 
 ```bash
-git tag v1.8.15
-git push origin v1.8.15
+git tag v1.8.16
+git push origin v1.8.16
 ```
 
 3. 触发工作流（也可在 Actions 页面手动运行 `Release All Platforms`，`tag` 填相同值）：
 
 ```bash
-gh workflow run release-all.yml --ref main -f tag=v1.8.15
+gh workflow run release-all.yml --ref main -f tag=v1.8.16
 gh run list --workflow=release-all.yml --limit 1
 # 拿到运行 ID 后跟踪进度
 gh run watch <run-id>
