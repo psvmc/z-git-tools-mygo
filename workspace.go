@@ -62,7 +62,7 @@ func (a *App) toolbarView(t *Tab) {
 
 		ui.Spacer()
 
-		gitUser := toneButton("用户信息", toneSoft, iconUser)
+		gitUser := toneButton("用户信息", tonePull, iconUser)
 		gitUser.Disabled(disabled)
 		gitUser.OnClick(func() { a.openGitUserDialog(t) })
 
@@ -73,16 +73,35 @@ func (a *App) toolbarView(t *Tab) {
 		logBtn.OnClick(func() { a.openCommitLog(t) })
 
 		ui.Box().Style(toolbarDivider)
-		iconBtn(iconRefresh, "刷新", func() { a.refreshActive(true) })
-		iconBtn(iconFolder, "打开项目文件夹", func() { a.openInFolder(t) })
-		iconBtn(iconKey, "Git 凭据", func() { a.openCredentialDialogForActive() })
-		iconBtn(iconSettings, "仓库设置", func() { a.openRemoteSettings(t) })
+		toneIconBtn(toneFetch, iconRefresh, "刷新", func() bool { return t.Loading.Get() },
+			func() { a.refreshActive(true) })
+		toneIconBtn(toneWarn, iconFolder, "打开项目文件夹", nil, func() { a.openInFolder(t) })
+		toneIconBtn(toneBranch, iconKey, "Git 凭据", nil, func() { a.openCredentialDialogForActive() })
+		toneIconBtn(tonePush, iconSettings, "仓库设置", nil, func() { a.openRemoteSettings(t) })
 	})
 }
 
-func iconBtn(icon *ui.SVG, tip string, fn func()) {
-	b := ui.Row().Style(toolbarIconBtn).Label(tip).Tooltip(tip).Children(func() {
-		ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(colSecondary))
+// toneIconBtn 是工具栏上的纯图标按钮，带功能色调，和左侧文字按钮的配色语言一致。
+// busy 不为 nil 时（刷新），忙碌期间把图标换成辐条指示器：刷新图标重心不在中心，
+// 16px 下自转会左右上下晃，辐条指示器径向对称，转起来平稳。
+func toneIconBtn(tone buttonTone, icon *ui.SVG, tip string, busy func() bool, fn func()) {
+	b := ui.Row().Style(
+		s.Width(30), s.Height(30), s.Radius(8), s.Align(s.Center), s.Justify(s.Center),
+		s.Cursor(s.CursorPointer), s.BorderWidth(1),
+		s.Background(tone.bg), s.BorderColor(tone.border),
+		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover)),
+		s.Pressed(s.Background(tone.bgPressed)),
+	).Label(tip).Tooltip(tip).Children(func() {
+		if busy == nil {
+			ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(tone.text))
+			return
+		}
+		ui.Show(busy, func() {
+			ui.Spinner().Style(s.Width(15), s.Height(15), s.TextColor(tone.text)).Label("正在刷新")
+		})
+		ui.Show(func() bool { return !busy() }, func() {
+			ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(tone.text))
+		})
 	})
 	b.OnClick(fn)
 }

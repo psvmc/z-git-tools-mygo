@@ -148,19 +148,19 @@ func (a *App) tabBar() {
 		})
 
 		ui.Row().Style(tabActions).Children(func() {
-			order := ui.Button("").Style(tabActionButton)
+			order := ui.Button("").Style(toneButtonStyle(toneClone))
 			order.Label("调整标签顺序")
 			order.Children(func() {
-				ui.Icon(iconSort).Style(s.Width(15), s.Height(15), s.TextColor(toneSoft.text))
+				ui.Icon(iconSort).Style(s.Width(15), s.Height(15), s.TextColor(toneClone.text))
 				ui.Text("排序")
 			})
 			order.Disabled(func() bool { return len(a.tabs.Get()) < 2 })
 			order.OnClick(func() { a.dialogTabOrder.Set(true) })
 
-			batch := ui.Button("").Style(tabActionButton)
+			batch := ui.Button("").Style(toneButtonStyle(toneStage))
 			batch.Label("批量同步")
 			batch.Children(func() {
-				ui.Icon(iconFetch).Style(s.Width(15), s.Height(15), s.TextColor(toneSoft.text))
+				ui.Icon(iconFetch).Style(s.Width(15), s.Height(15), s.TextColor(toneStage.text))
 				ui.Text(func() string { return "批量同步" })
 				ui.Show(func() bool { return dirty.Get() > 0 }, func() {
 					ui.Row().Style(

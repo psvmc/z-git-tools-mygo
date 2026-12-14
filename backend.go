@@ -172,13 +172,30 @@ func (a *App) loadRecent() {
 }
 
 func (a *App) loadRecentStatus() {
+	a.refreshRecentStatus(false)
+}
+
+// refreshRecentStatus 重新检查最近仓库的本地状态（改动、目录缺失）。
+// feedback 为 true 时结束后给出提示，用于用户手动点主页「刷新」：
+// 检查是后台进行的，状态没变化时否则看不出有没有刷新。
+func (a *App) refreshRecentStatus(feedback bool) {
+	if a.recentBusy.Peek() {
+		return
+	}
 	paths := a.recent.Peek()
+	a.recentBusy.Set(true)
 	go func() {
 		out := make([]models.RecentRepoLocalStatus, len(paths))
 		for i, p := range paths {
 			out[i] = recentLocalStatus(p)
 		}
-		a.ui(func() { a.recentStat.Set(out) })
+		a.ui(func() {
+			a.recentStat.Set(out)
+			a.recentBusy.Set(false)
+			if feedback {
+				a.toast("最近仓库状态已刷新")
+			}
+		})
 	}()
 }
 

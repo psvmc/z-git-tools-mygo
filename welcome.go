@@ -108,7 +108,7 @@ func (a *App) welcomeView() {
 				ui.Show(func() bool { return len(a.recent.Get()) > 0 }, func() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
 						ui.TextInput(search).Placeholder("搜索仓库...").Style(recentSearch)
-						btn := toneButton("刷新", toneFetch, iconRefresh)
+						btn := toneButtonBusy("刷新", toneFetch, iconRefresh, func() bool { return a.recentBusy.Get() })
 						btn.Children(func() {
 							ui.Show(func() bool { return dirtyCount.Get() > 0 }, func() {
 								ui.Row().Style(recentDirtyPill).Children(func() {
@@ -116,7 +116,7 @@ func (a *App) welcomeView() {
 								})
 							})
 						})
-						btn.OnClick(func() { a.loadRecentStatus() })
+						btn.OnClick(func() { a.refreshRecentStatus(true) })
 						btn.Tooltip("检查最近仓库本地改动与文件夹是否存在")
 					})
 				})
@@ -335,11 +335,11 @@ func (a *App) welcomeSidebar() {
 					label = "main"
 				}
 				return "默认主分支：" + label
-			}, toneSoft, iconBranch)
+			}, toneBranch, iconBranch)
 			branch.OnClick(func() { a.openDefaultMainBranch() })
 			branch.Tooltip("设置本应用与 Git 全局的 init.defaultBranch")
 
-			settings := toneBlockButton("系统设置", toneSoft, iconSettings)
+			settings := toneBlockButton("系统设置", tonePush, iconSettings)
 			settings.OnClick(func() {
 				a.systemSettingsDraft()
 				a.dialogSysSettings.Set(true)

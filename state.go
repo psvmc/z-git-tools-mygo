@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -144,6 +145,8 @@ type App struct {
 	activeTab  *ui.Signal[*Tab]
 	recent     *ui.Signal[[]string]
 	recentStat *ui.Signal[[]models.RecentRepoLocalStatus]
+	// recentBusy 表示主页「刷新」正在检查最近仓库的本地状态，用于按钮上的指示器。
+	recentBusy *ui.Signal[bool]
 	settings   *ui.Signal[models.AppSettings]
 
 	busy      *ui.Signal[bool]
@@ -250,6 +253,7 @@ func newApp() *App {
 		activeTab:  ui.NewSignal[*Tab](nil),
 		recent:     ui.NewSignalFunc([]string{}, nil),
 		recentStat: ui.NewSignalFunc([]models.RecentRepoLocalStatus{}, nil),
+		recentBusy: ui.NewSignal(false),
 		settings:   ui.NewSignal(models.AppSettings{}),
 		busy:       ui.NewSignal(false),
 		busyMsg:    ui.NewSignal(""),
@@ -417,9 +421,13 @@ func (a *App) persistTabs() {
 	_ = a.store.SaveOpenTabs(paths, active)
 }
 
+// toastTimeout 是提示信息的显示时长。mygo 默认 4 秒，对一句话的提示偏长，
+// 这里统一收短，避免遮住界面又等太久。
+const toastTimeout = 2 * time.Second
+
 func (a *App) toast(msg string) {
 	if a.ctx != nil {
-		a.ctx.Toast(msg)
+		a.ctx.AddToast(ui.Toast{ID: msg, Title: msg, Timeout: toastTimeout})
 	}
 }
 

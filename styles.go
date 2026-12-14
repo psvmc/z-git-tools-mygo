@@ -160,18 +160,41 @@ var (
 	}
 )
 
-// toneButton 是参考项目 secondary + btn-tone-* 的等价实现。
-func toneButton(label string, tone buttonTone, icon *ui.SVG) ui.Element {
-	b := ui.Button("").Style(
+// toneButtonStyle 是 toneButton 一类按钮的共用外观。
+func toneButtonStyle(tone buttonTone) s.Attr {
+	return s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(30), s.Padding(0, 11),
 		s.Radius(8), s.BorderWidth(1), s.BorderColor(tone.border),
 		s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(12), s.FontWeight(s.Medium),
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed), s.BorderColor(tone.borderHover)),
 	)
+}
+
+// toneButton 是参考项目 secondary + btn-tone-* 的等价实现。
+func toneButton(label string, tone buttonTone, icon *ui.SVG) ui.Element {
+	b := ui.Button("").Style(toneButtonStyle(tone))
 	b.Children(func() {
 		if icon != nil {
 			ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(tone.text))
+		}
+		ui.Text(label)
+	})
+	return b
+}
+
+// toneButtonBusy 与 toneButton 外观一致，但 busy 时把图标换成辐条指示器，
+// 让用户看到按钮正在处理。
+func toneButtonBusy(label string, tone buttonTone, icon *ui.SVG, busy func() bool) ui.Element {
+	b := ui.Button("").Style(toneButtonStyle(tone))
+	b.Children(func() {
+		if icon != nil {
+			ui.Show(busy, func() {
+				ui.Spinner().Style(s.Width(14), s.Height(14), s.TextColor(tone.text))
+			})
+			ui.Show(func() bool { return !busy() }, func() {
+				ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(tone.text))
+			})
 		}
 		ui.Text(label)
 	})
@@ -251,26 +274,13 @@ var (
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(0, 12),
 		s.BorderWidth(0, 0, 0, 1), s.BorderColor(colHairline), s.NoShrink(true),
 	)
-	// 标签栏右侧的“排序”“批量同步”按钮共用一套胶囊式外观。
-	tabActionButton = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(30), s.Padding(0, 11),
-		s.Radius(8), s.BorderWidth(1), s.BorderColor(toneSoft.border),
-		s.Background(toneSoft.bg), s.TextColor(toneSoft.text), s.FontSize(12), s.FontWeight(s.Medium),
-		s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
-		s.Pressed(s.Background(toneSoft.bgPressed)),
-	)
-
+	// 标签栏右侧的“排序”“批量同步”按钮用 toneButtonStyle，按功能上色。
 	toolbarStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(48), s.Padding(0, 16),
 		s.Gap(8), s.Background(s.Palette.Surface),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline), s.NoShrink(true),
 	)
-	toolbarIconBtn = s.Of(
-		s.Width(30), s.Height(30), s.Radius(8), s.Align(s.Center), s.Justify(s.Center),
-		s.Cursor(s.CursorPointer), s.Background(s.Transparent),
-		s.Hover(s.Background(colHover)),
-		s.Pressed(s.Background(colAccentDim)),
-	)
+	// 工具栏最右侧的图标按钮由 toneIconBtn 按功能上色。
 	toolbarDivider = s.Of(s.Width(1), s.Height(18), s.Margin(0, 6), s.Background(colHairline))
 
 	workspaceRoot = s.Of(s.Direction(s.Vertical), s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
@@ -365,10 +375,12 @@ var (
 		s.Padding(0, 8), s.Radius(99), s.NoShrink(true),
 	)
 	dialogRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
-	// 排序弹窗的一行标签：整行可拖动，所以挂上抓取光标。
+	// 排序弹窗的一行标签：整行可拖动，所以挂上抓取光标；
+	// RowStyle 会覆盖列表默认的行样式，悬浮底色要显式加上。
 	tabOrderRow = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
 		s.Height(tabOrderRowHeight), s.Padding(4, 8), s.Radius(8), s.Cursor(s.CursorGrab),
+		s.Hover(s.Background(colRowHover)),
 	)
 	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(12), s.Radius(8),
 		s.BorderColor(colFieldBorder),
