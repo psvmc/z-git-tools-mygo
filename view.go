@@ -37,7 +37,9 @@ var (
 	iconMerge    = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v3a4 4 0 0 0 4 4h5"/>`)
 	iconCheck    = svgIcon(`<path d="M20 6 9 17l-5-5"/>`)
 	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`)
-	iconSort     = svgIcon(`<path d="m7 9 5-5 5 5"/><path d="m7 15 5 5 5-5"/>`)
+	// 排序用「两行列表 + 向下箭头」：比双人字箭头在 15px 下更清晰，
+	// 也不会与推送 / 拉取的上下箭头混淆。
+	iconSort = svgIcon(`<path d="M4 6h9"/><path d="M4 11h6"/><path d="M17 4v14"/><path d="m13 14 4 4 4-4"/>`)
 )
 
 func (a *App) view() {
