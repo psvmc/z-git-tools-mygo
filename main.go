@@ -9,6 +9,12 @@ import (
 )
 
 func main() {
+	// 单实例：已有实例在运行时，本次启动会把命令行转交给它，由它还原并激活窗口，
+	// 随后直接退出（mygo 在 Windows 上会替本次启动把前台权限一并交出）。
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
 	if err := diag.Init(); err != nil {
 		log.Printf("初始化诊断日志失败: %v", err)
 	}
@@ -18,6 +24,7 @@ func main() {
 	app.storeKeeper()
 	app.loadSettings()
 	app.loadRecent()
+	mygo.App.OnSecondInstance(func([]string, string) { app.activateWindow() })
 
 	mygo.App.WhenReady(func() {
 		app.win = mygo.NewWindow(mygo.WindowOptions{
@@ -34,6 +41,23 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// activateWindow 把已打开的窗口带回前台：最小化时还原，被隐藏时显示，
+// 再请求焦点，让用户看到的就是再次打开的那个窗口。
+func (a *App) activateWindow() {
+	diag.Logf("再次启动：唤起已打开的应用窗口")
+	mygo.App.Focus()
+	if a.win == nil {
+		return
+	}
+	if a.win.IsMinimized() {
+		a.win.Restore()
+	}
+	if !a.win.IsVisible() {
+		a.win.Show()
+	}
+	a.win.Focus()
 }
 
 func (a *App) restoreSession() {
