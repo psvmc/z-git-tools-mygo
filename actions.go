@@ -49,7 +49,11 @@ func (a *App) refreshActive(includeDetails bool) {
 	if t == nil {
 		return
 	}
-	a.refreshTabAsync(t, includeDetails, false, nil)
+	mode := refreshWithBranches
+	if includeDetails {
+		mode = refreshWithDetails
+	}
+	a.refreshTabAsync(t, mode, false, nil)
 }
 
 // retryActive 重新获取并尝试自动同步当前仓库，用于错误提示条的重试。
@@ -58,7 +62,7 @@ func (a *App) retryActive() {
 	if t == nil {
 		return
 	}
-	a.refreshTabAsync(t, true, true, nil)
+	a.refreshTabAsync(t, refreshWithDetails, true, nil)
 }
 
 func (a *App) doFetch(t *Tab) {
@@ -279,6 +283,8 @@ func (a *App) doCommit(t *Tab, msg string, push bool) {
 	a.dialogCommitPush.Set(true)
 	a.commitPushStep.Set(0)
 	a.commitPushText.Set("正在提交…")
+	// 历史记录条数在主线程取好，后台 goroutine 不再读信号。
+	limit := t.LogLimit.Peek()
 	go func() {
 		err := gitpkg.Commit(t.Path, msg)
 		a.ui(func() {
@@ -313,7 +319,7 @@ func (a *App) doCommit(t *Tab, msg string, push bool) {
 		if pushErr != nil {
 			return
 		}
-		snap := refreshSnapshotLocal(t.Path, true, t.LogLimit.Peek())
+		snap := refreshSnapshotLocal(t.Path, refreshWithDetails, limit)
 		a.ui(func() {
 			a.setTabStatus(t, snap)
 			a.dialogCommitPush.Set(false)
@@ -328,10 +334,11 @@ func (a *App) doCommitPushRetry(t *Tab, msg string) {
 	a.dialogCommitPush.Set(true)
 	a.commitPushStep.Set(1)
 	a.commitPushText.Set("正在推送…")
+	limit := t.LogLimit.Peek()
 	go func() {
 		err := gitpkg.Push(t.Path)
 		if err == nil {
-			snap := refreshSnapshotLocal(t.Path, true, t.LogLimit.Peek())
+			snap := refreshSnapshotLocal(t.Path, refreshWithDetails, limit)
 			a.ui(func() {
 				a.setTabStatus(t, snap)
 				a.dialogCommitPush.Set(false)

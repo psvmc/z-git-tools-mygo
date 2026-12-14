@@ -2,7 +2,6 @@ package git
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -129,38 +128,5 @@ func TestGetStatusStagedListMatchesCachedDiff(t *testing.T) {
 		if !found {
 			t.Fatalf("partially staged %q not found in git diff --cached", file.Path)
 		}
-	}
-}
-
-func TestParsePorcelainV2DoesNotFakeStagedEntries(t *testing.T) {
-	// Porcelain v2 lines must not be parsed as v1 staged entries.
-	output := "1 .M N... 100644 100644 100644 abc def README.md\n"
-	status := parseStatusFromPorcelain(output)
-
-	for _, file := range status.Staged {
-		if strings.Contains(file.Path, "100644") || file.Path == "README.md" {
-			t.Fatalf("v2 line misclassified as staged: %+v", status)
-		}
-	}
-}
-
-func TestGetStatusUsesPorcelainV1Explicitly(t *testing.T) {
-	repoPath := initTestRepo(t)
-	writeFile(t, filepath.Join(repoPath, "README.md"), "changed\n")
-
-	output, err := Run(repoPath, "-c", "core.quotepath=false", "status", "--porcelain=v1", "-uall")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(output, " README.md") && !strings.HasSuffix(strings.TrimSpace(output), "README.md") {
-		t.Fatalf("expected v1 porcelain output, got %q", output)
-	}
-
-	status, err := GetStatus(repoPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(status.Unstaged) != 1 {
-		t.Fatalf("expected one unstaged file, got %+v", status)
 	}
 }

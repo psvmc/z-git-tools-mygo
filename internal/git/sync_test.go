@@ -90,7 +90,7 @@ func TestCanFastForwardCurrentBranch(t *testing.T) {
 	}
 }
 
-func TestFastForwardCurrentBranchIfBehind(t *testing.T) {
+func TestFastForwardIfBehind(t *testing.T) {
 	root := t.TempDir()
 	bare := filepath.Join(root, "origin.git")
 	local := filepath.Join(root, "local")
@@ -146,8 +146,16 @@ func TestFastForwardCurrentBranchIfBehind(t *testing.T) {
 		t.Fatalf("expected current branch behind 1 ahead 0, got %+v", current)
 	}
 
-	if err := FastForwardCurrentBranchIfBehind(local); err != nil {
-		t.Fatalf("FastForwardCurrentBranchIfBehind: %v", err)
+	repo, status, err := GetRepoSnapshot(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	advanced, err := FastForwardIfBehind(local, repo, status, branches)
+	if err != nil {
+		t.Fatalf("FastForwardIfBehind: %v", err)
+	}
+	if !advanced {
+		t.Fatal("expected fast-forward to run when only behind upstream")
 	}
 
 	localHead, err := Run(local, "rev-parse", "HEAD")

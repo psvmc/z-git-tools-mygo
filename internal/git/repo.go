@@ -22,19 +22,6 @@ func OpenRepo(path string) (models.RepoInfo, error) {
 	return buildRepoInfo(cleanPath)
 }
 
-func currentBranch(path string) string {
-	if branch := RunOptional(path, "branch", "--show-current"); branch != "" {
-		return branch
-	}
-	if branch := RunOptional(path, "rev-parse", "--abbrev-ref", "HEAD"); branch != "" && branch != "HEAD" {
-		return branch
-	}
-	if def := RunOptional(path, "config", "--local", "--get", "init.defaultBranch"); def != "" {
-		return def
-	}
-	return resolvedDefaultMainBranch()
-}
-
 func buildRepoInfo(path string) (models.RepoInfo, error) {
 	repo, _, err := GetRepoSnapshot(path)
 	return repo, err

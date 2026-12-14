@@ -5,7 +5,6 @@ type RepoInfo struct {
 	Name                   string `json:"name"`
 	CurrentBranch          string `json:"currentBranch"`
 	IsDirty                bool   `json:"isDirty"`
-	UnpushedCount          int    `json:"unpushedCount"`
 	IsMerging              bool   `json:"isMerging"`
 	SuggestedCommitMessage string `json:"suggestedCommitMessage"`
 }
@@ -133,14 +132,17 @@ type LogFilterOptions struct {
 }
 
 type RepoTabSnapshot struct {
-	Path       string            `json:"path"`
-	Repo       RepoInfo          `json:"repo"`
-	Status     WorkingTreeStatus `json:"status"`
-	Branches   []BranchInfo      `json:"branches,omitempty"`
-	Commits    []CommitInfo      `json:"commits,omitempty"`
-	Remotes    []RemoteInfo      `json:"remotes,omitempty"`
-	Tags       []TagInfo         `json:"tags,omitempty"`
-	Error      string            `json:"error,omitempty"`
-	FetchError string            `json:"fetchError,omitempty"`
-	SyncError  string            `json:"syncError,omitempty"`
+	Path     string            `json:"path"`
+	Repo     RepoInfo          `json:"repo"`
+	Status   WorkingTreeStatus `json:"status"`
+	Branches []BranchInfo      `json:"branches,omitempty"`
+	Commits  []CommitInfo      `json:"commits,omitempty"`
+	Remotes  []RemoteInfo      `json:"remotes,omitempty"`
+	Tags     []TagInfo         `json:"tags,omitempty"`
+	// CurrentBranch 是本次刷新时读到的当前分支（含上游与领先/落后数量）。
+	// 只读状态的轻量刷新不读分支列表，靠它更新分支列表里当前分支的 ahead/behind。
+	CurrentBranch *BranchInfo `json:"currentBranch,omitempty"`
+	Error         string      `json:"error,omitempty"`
+	FetchError    string      `json:"fetchError,omitempty"`
+	SyncError     string      `json:"syncError,omitempty"`
 }

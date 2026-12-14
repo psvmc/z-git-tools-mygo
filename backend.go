@@ -14,10 +14,23 @@ import (
 	"github.com/z-git-tools/mygo/internal/models"
 )
 
+// refreshMode 决定一次刷新读取多少信息。git 子进程开销主要在读取步骤上：
+// 后台标签页只需要一个 status 进程，活动标签页才读历史、远程与标签。
+type refreshMode int
+
+const (
+	// refreshStatusOnly 只读工作区状态与当前分支，用于非活动标签页的自动刷新。
+	refreshStatusOnly refreshMode = iota
+	// refreshWithBranches 额外读分支列表，用于批量同步与自动快进判断。
+	refreshWithBranches
+	// refreshWithDetails 额外读提交历史、远程与标签，用于活动标签页。
+	refreshWithDetails
+)
+
 // refreshSnapshot 对应参考项目 services.RefreshTab：总是先 fetch，
-// 然后按需自动快进、取仓库快照；详情只在 includeDetails 时读取。
+// 然后按需自动快进、取仓库快照；详情只在 mode 要求时读取。
 // logLimit 决定历史记录取多少条，保证滚动续载的结果不会被刷新截断。
-func refreshSnapshot(path string, includeDetails, autoSync bool, logLimit int) models.RepoTabSnapshot {
+func refreshSnapshot(path string, mode refreshMode, autoSync bool, logLimit int) models.RepoTabSnapshot {
 	snap := models.RepoTabSnapshot{}
 	defer func() {
 		if r := recover(); r != nil {
@@ -39,22 +52,43 @@ func refreshSnapshot(path string, includeDetails, autoSync bool, logLimit int) m
 	fetchErr := gitpkg.Fetch(clean)
 	if fetchErr != nil {
 		snap.FetchError = fetchErr.Error()
-	} else if autoSync {
-		if err := gitpkg.FastForwardCurrentBranchIfBehind(clean); err != nil {
-			snap.SyncError = err.Error()
-		}
 	}
 
-	repo, status, err := gitpkg.GetRepoSnapshot(clean)
+	setStatus := func(status gitpkg.RepoStatus) {
+		snap.Repo, snap.Status = status.Repo, status.Status
+		snap.CurrentBranch = status.Branch.BranchInfo()
+	}
+
+	repoStatus, err := gitpkg.GetRepoStatus(clean)
 	if err != nil {
 		snap.Error = err.Error()
 		return snap
 	}
-	snap.Repo, snap.Status = repo, status
-	if branches, err := gitpkg.GetBranches(clean); err == nil {
-		snap.Branches = branches
+	setStatus(repoStatus)
+
+	if mode >= refreshWithBranches {
+		if branches, err := gitpkg.GetBranches(clean); err == nil {
+			snap.Branches = branches
+		}
 	}
-	if includeDetails {
+
+	// 自动快进复用上面读到的仓库信息、状态与分支，不再重复读取；
+	// 真的快进后状态与分支都变了，重读一次。
+	if autoSync && fetchErr == nil && snap.Branches != nil {
+		advanced, syncErr := gitpkg.FastForwardIfBehind(clean, snap.Repo, snap.Status, snap.Branches)
+		if syncErr != nil {
+			snap.SyncError = syncErr.Error()
+		} else if advanced {
+			if repoStatus, err := gitpkg.GetRepoStatus(clean); err == nil {
+				setStatus(repoStatus)
+			}
+			if branches, err := gitpkg.GetBranches(clean); err == nil {
+				snap.Branches = branches
+			}
+		}
+	}
+
+	if mode >= refreshWithDetails {
 		snap.Commits, _ = gitpkg.GetLog(clean, logFetchLimit(logLimit))
 		snap.Remotes, _ = gitpkg.GetRemotes(clean)
 		snap.Tags, _ = gitpkg.GetTags(clean)
@@ -63,7 +97,7 @@ func refreshSnapshot(path string, includeDetails, autoSync bool, logLimit int) m
 }
 
 // refreshSnapshotLocal 只读本地仓库，不联网；用于自动刷新和后台标签页。
-func refreshSnapshotLocal(path string, includeDetails bool, logLimit int) models.RepoTabSnapshot {
+func refreshSnapshotLocal(path string, mode refreshMode, logLimit int) models.RepoTabSnapshot {
 	snap := models.RepoTabSnapshot{}
 	defer func() {
 		if r := recover(); r != nil {
@@ -77,14 +111,19 @@ func refreshSnapshotLocal(path string, includeDetails bool, logLimit int) models
 		return snap
 	}
 	snap.Path = clean
-	repo, status, err := gitpkg.GetRepoSnapshot(clean)
+
+	repoStatus, err := gitpkg.GetRepoStatus(clean)
 	if err != nil {
 		snap.Error = err.Error()
 		return snap
 	}
-	snap.Repo, snap.Status = repo, status
-	snap.Branches, _ = gitpkg.GetBranches(clean)
-	if includeDetails {
+	snap.Repo, snap.Status = repoStatus.Repo, repoStatus.Status
+	snap.CurrentBranch = repoStatus.Branch.BranchInfo()
+
+	if mode >= refreshWithBranches {
+		snap.Branches, _ = gitpkg.GetBranches(clean)
+	}
+	if mode >= refreshWithDetails {
 		snap.Commits, _ = gitpkg.GetLog(clean, logFetchLimit(logLimit))
 		snap.Remotes, _ = gitpkg.GetRemotes(clean)
 		snap.Tags, _ = gitpkg.GetTags(clean)
@@ -187,7 +226,7 @@ func (a *App) confirmReplaceTab() {
 }
 
 func (a *App) loadTabData(t *Tab) {
-	a.refreshTabAsync(t, true, true, func() {
+	a.refreshTabAsync(t, refreshWithDetails, true, func() {
 		user := gitpkg.GetGitUser(t.Path)
 		t.GitUser.Set(user)
 		a.setTabStatus(t, models.RepoTabSnapshot{

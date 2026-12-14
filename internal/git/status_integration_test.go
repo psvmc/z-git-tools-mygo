@@ -133,3 +133,87 @@ func splitLines(s string) []string {
 	}
 	return lines
 }
+
+// TestGetRepoStatusReadsBranchAndDirtyState 校验一次 status 就能拿到分支与脏状态，
+// 不再依赖 branch --show-current / rev-parse / rev-list 等额外子进程。
+func TestGetRepoStatusReadsBranchAndDirtyState(t *testing.T) {
+	repoPath := initTestRepo(t)
+	writeFile(t, filepath.Join(repoPath, "README.md"), "changed\n")
+	writeFile(t, filepath.Join(repoPath, "new.txt"), "new\n")
+
+	status, err := GetRepoStatus(repoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if status.Branch.Name != "main" || status.Repo.CurrentBranch != "main" {
+		t.Fatalf("branch = %q / %q, want main", status.Branch.Name, status.Repo.CurrentBranch)
+	}
+	if !status.Repo.IsDirty {
+		t.Fatal("repository with changes should be dirty")
+	}
+	if len(status.Status.Unstaged) != 1 || status.Status.Unstaged[0].Path != "README.md" {
+		t.Fatalf("unstaged = %+v, want README.md", status.Status.Unstaged)
+	}
+	if len(status.Status.Untracked) != 1 || status.Status.Untracked[0].Path != "new.txt" {
+		t.Fatalf("untracked = %+v, want new.txt", status.Status.Untracked)
+	}
+}
+
+func TestGetRepoStatusUnbornRepository(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Run(dir, "init", "-b", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "a.txt"), "a\n")
+
+	status, err := GetRepoStatus(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Branch.Name != "trunk" {
+		t.Fatalf("unborn branch = %q, want trunk", status.Branch.Name)
+	}
+	if !status.Repo.IsDirty {
+		t.Fatal("repository with untracked files should be dirty")
+	}
+	if len(status.Status.Untracked) != 1 || status.Status.Untracked[0].Path != "a.txt" {
+		t.Fatalf("untracked = %+v, want a.txt", status.Status.Untracked)
+	}
+}
+
+func TestGetRepoStatusReportsMergeConflict(t *testing.T) {
+	repoPath := initTestRepo(t)
+	configureTestUser(t, repoPath)
+
+	if _, err := Run(repoPath, "checkout", "-q", "-b", "side"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repoPath, "README.md"), "side\n")
+	if _, err := Run(repoPath, "commit", "-q", "-am", "side"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(repoPath, "checkout", "-q", "main"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repoPath, "README.md"), "main\n")
+	if _, err := Run(repoPath, "commit", "-q", "-am", "main"); err != nil {
+		t.Fatal(err)
+	}
+	// 两侧改了同一行，合并必然冲突并返回非零退出码，这里按预期忽略。
+	_, _ = Run(repoPath, "merge", "side")
+
+	status, err := GetRepoStatus(repoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Repo.IsMerging {
+		t.Fatal("merge should be in progress after a conflicting merge")
+	}
+	if len(status.Status.Conflicts) != 1 || status.Status.Conflicts[0].Path != "README.md" {
+		t.Fatalf("conflicts = %+v, want README.md", status.Status.Conflicts)
+	}
+	if status.Repo.SuggestedCommitMessage == "" {
+		t.Fatal("merge message should be suggested while merging")
+	}
+}

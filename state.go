@@ -701,6 +701,10 @@ func (a *App) setTabStatus(t *Tab, snap models.RepoTabSnapshot) {
 	t.Status.Set(snap.Status)
 	if snap.Branches != nil {
 		t.Branches.Set(snap.Branches)
+	} else if snap.CurrentBranch != nil {
+		if patched := patchCurrentBranch(t.Branches.Peek(), *snap.CurrentBranch); patched != nil {
+			t.Branches.Set(patched)
+		}
 	}
 	if snap.Commits != nil {
 		t.Commits.Set(snap.Commits)
@@ -716,6 +720,35 @@ func (a *App) setTabStatus(t *Tab, snap models.RepoTabSnapshot) {
 	t.FetchError.Set(snap.FetchError)
 	t.SyncError.Set(snap.SyncError)
 	a.loadFileSizes(t)
+}
+
+// patchCurrentBranch 用状态快照里的当前分支信息更新分支列表中的 ahead/behind。
+// 非活动标签页的自动刷新不读分支列表，靠它保持标签上的「未推送」提示准确；
+// 列表里找不到对应分支或数值没有变化时返回 nil，表示不需要写信号。
+func patchCurrentBranch(list []models.BranchInfo, current models.BranchInfo) []models.BranchInfo {
+	if len(list) == 0 || current.Name == "" {
+		return nil
+	}
+	idx := -1
+	for i := range list {
+		if list[i].IsRemote || !list[i].IsCurrent || list[i].Name != current.Name {
+			continue
+		}
+		idx = i
+		break
+	}
+	if idx < 0 {
+		return nil
+	}
+	if list[idx].Upstream == current.Upstream && list[idx].Ahead == current.Ahead && list[idx].Behind == current.Behind {
+		return nil
+	}
+	out := make([]models.BranchInfo, len(list))
+	copy(out, list)
+	out[idx].Upstream = current.Upstream
+	out[idx].Ahead = current.Ahead
+	out[idx].Behind = current.Behind
+	return out
 }
 
 // loadFileSizes 在后台统计列表里的文件在工作区的大小，只保留不小于 1 MB 的，
@@ -778,7 +811,7 @@ func mergeTagRemotes(prev, next []models.TagInfo) []models.TagInfo {
 	return out
 }
 
-func (a *App) refreshTabAsync(t *Tab, includeDetails, autoSync bool, done func()) {
+func (a *App) refreshTabAsync(t *Tab, mode refreshMode, autoSync bool, done func()) {
 	if t == nil {
 		return
 	}
@@ -788,6 +821,8 @@ func (a *App) refreshTabAsync(t *Tab, includeDetails, autoSync bool, done func()
 		}
 		return
 	}
+	// 历史记录条数在主线程取好，后台 goroutine 不再读信号。
+	limit := t.LogLimit.Peek()
 	t.Loading.Set(true)
 	t.Progress.Set(5)
 	a.ui(func() {})
@@ -801,10 +836,10 @@ func (a *App) refreshTabAsync(t *Tab, includeDetails, autoSync bool, done func()
 				}
 			})
 		}()
-		snap := refreshSnapshot(t.Path, includeDetails, autoSync, t.LogLimit.Peek())
+		snap := refreshSnapshot(t.Path, mode, autoSync, limit)
 		a.ui(func() {
 			a.setTabStatus(t, snap)
-			if includeDetails && snap.Error == "" && len(t.Tags.Peek()) > 0 && len(t.Remotes.Peek()) > 0 {
+			if mode >= refreshWithDetails && snap.Error == "" && len(t.Tags.Peek()) > 0 && len(t.Remotes.Peek()) > 0 {
 				a.enrichTagRemotes(t)
 			}
 		})
@@ -840,10 +875,11 @@ func (a *App) refreshLocalAsync(t *Tab, done func()) {
 	if t.Loading.Peek() {
 		return
 	}
+	limit := t.LogLimit.Peek()
 	t.Loading.Set(true)
 	go func() {
 		defer a.ui(func() { t.Loading.Set(false) })
-		snap := refreshSnapshotLocal(t.Path, true, t.LogLimit.Peek())
+		snap := refreshSnapshotLocal(t.Path, refreshWithDetails, limit)
 		a.ui(func() { a.setTabStatus(t, snap) })
 	}()
 }
@@ -853,17 +889,35 @@ func (a *App) refreshAllTabs() {
 	if len(tabs) == 0 {
 		return
 	}
-	a.batchProg.Set(batchProgress{Active: true, Total: len(tabs)})
+	type target struct {
+		tab  *Tab
+		mode refreshMode
+		// limit 与 activeID 在主线程取好，后台 goroutine 不再读信号。
+		limit int
+		name  string
+	}
+	activeID := a.activeID.Peek()
+	targets := make([]target, 0, len(tabs))
+	for _, t := range tabs {
+		mode := refreshWithBranches
+		if t.ID == activeID {
+			mode = refreshWithDetails
+		}
+		targets = append(targets, target{tab: t, mode: mode, limit: t.LogLimit.Peek(), name: t.Name})
+	}
+	a.batchProg.Set(batchProgress{Active: true, Total: len(targets)})
 	go func() {
 		type outcome struct {
 			tab  *Tab
 			snap models.RepoTabSnapshot
 		}
-		results := make([]outcome, 0, len(tabs))
-		for i, t := range tabs {
-			a.ui(func() { a.batchProg.Set(batchProgress{Active: true, Current: i, Total: len(tabs), Name: t.Name}) })
-			snap := refreshSnapshot(t.Path, t.ID == a.activeID.Peek(), true, t.LogLimit.Peek())
-			results = append(results, outcome{tab: t, snap: snap})
+		results := make([]outcome, 0, len(targets))
+		for i, target := range targets {
+			a.ui(func() {
+				a.batchProg.Set(batchProgress{Active: true, Current: i, Total: len(targets), Name: target.name})
+			})
+			snap := refreshSnapshot(target.tab.Path, target.mode, true, target.limit)
+			results = append(results, outcome{tab: target.tab, snap: snap})
 		}
 		a.ui(func() {
 			res := &batchResult{}
@@ -900,19 +954,41 @@ func (a *App) refreshAllTabs() {
 	}()
 }
 
+// autoRefresh 是定时自动刷新：活动标签页读完整详情，其余标签页只读状态与当前分支，
+// 每个后台标签页只花一个 status 子进程，避免定时任务把机器拖慢。
 func (a *App) autoRefresh() {
+	if a.busy.Peek() || a.batchProg.Peek().Active {
+		return
+	}
 	tabs := a.tabs.Peek()
 	if len(tabs) == 0 {
 		return
 	}
-	if a.busy.Peek() || a.batchProg.Peek().Active {
+	type target struct {
+		tab   *Tab
+		mode  refreshMode
+		limit int
+	}
+	activeID := a.activeID.Peek()
+	targets := make([]target, 0, len(tabs))
+	for _, t := range tabs {
+		// 正在刷新的标签页跳过，避免两轮刷新交错、旧快照覆盖新数据。
+		if t.Loading.Peek() {
+			continue
+		}
+		mode := refreshStatusOnly
+		if t.ID == activeID {
+			mode = refreshWithDetails
+		}
+		targets = append(targets, target{tab: t, mode: mode, limit: t.LogLimit.Peek()})
+	}
+	if len(targets) == 0 {
 		return
 	}
-	active := a.activeID.Peek()
 	go func() {
-		for _, t := range tabs {
-			snap := refreshSnapshotLocal(t.Path, t.ID == active, t.LogLimit.Peek())
-			a.ui(func() { a.setTabStatus(t, snap) })
+		for _, target := range targets {
+			snap := refreshSnapshotLocal(target.tab.Path, target.mode, target.limit)
+			a.ui(func() { a.setTabStatus(target.tab, snap) })
 		}
 	}()
 }

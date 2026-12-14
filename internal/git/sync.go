@@ -40,32 +40,20 @@ func currentLocalBranch(branches []models.BranchInfo) *models.BranchInfo {
 	return nil
 }
 
-// FastForwardCurrentBranchIfBehind fast-forwards the current branch when it only lags upstream.
-func FastForwardCurrentBranchIfBehind(repoPath string) error {
-	if IsMergeInProgress(repoPath) {
-		return nil
-	}
-
-	currentBranch := RunOptional(repoPath, "rev-parse", "--abbrev-ref", "HEAD")
-	if currentBranch == "" || currentBranch == "HEAD" {
-		return nil
-	}
-
-	repo, status, err := GetRepoSnapshot(repoPath)
-	if err != nil {
-		return err
-	}
-
-	branches, err := GetBranches(repoPath)
-	if err != nil {
-		return err
-	}
-
+// FastForwardIfBehind 在已有快照的基础上判断是否能快进，能则执行并返回 true。
+// 判断用的仓库信息、状态与分支都由调用方从同一次刷新里传入，避免这里重复读取。
+func FastForwardIfBehind(
+	repoPath string,
+	repo models.RepoInfo,
+	status models.WorkingTreeStatus,
+	branches []models.BranchInfo,
+) (bool, error) {
 	current := currentLocalBranch(branches)
 	if !CanFastForwardCurrentBranch(repo, status, current) {
-		return nil
+		return false, nil
 	}
-
-	_, err = Run(repoPath, "merge", "--ff-only", current.Upstream)
-	return err
+	if _, err := Run(repoPath, "merge", "--ff-only", current.Upstream); err != nil {
+		return false, err
+	}
+	return true, nil
 }
