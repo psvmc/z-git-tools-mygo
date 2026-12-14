@@ -749,12 +749,14 @@ func (a *App) tabOrderDialog() {
 			})
 		}).RowLabel(func(t *Tab) string { return t.Name }).RowStyle(tabOrderRow).Style(
 			s.Width(s.Fill),
+			// 上下留白给拖拽占位线（连同圆点）让位，否则拖到末尾时线被列表底边裁掉一半。
+			s.Padding(tabOrderInset, 0),
 			s.Height(func() s.Length {
 				n := len(a.tabs.Get())
 				if n < 1 {
-					return s.Px(44)
+					n = 1
 				}
-				return s.Px(float32(n) * 44)
+				return s.Px(float32(n)*tabOrderRowHeight + 2*tabOrderInset)
 			}),
 		)
 		list.Reorder(func(rows []int, to int) {

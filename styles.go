@@ -5,6 +5,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// 标签排序弹窗的行高与列表上下留白：末尾的拖拽占位线画在内容底边，
+// 线两端的圆点还会再超出 5px，列表上下各留 8px 才不会贴着自身矩形被裁掉。
+const (
+	tabOrderRowHeight = 44
+	tabOrderInset     = 8
+)
+
 // 设计变量与参考项目 frontend/src/styles/global.css 保持一致：
 // 亮色 bg #f5f7fa、sidebar #fafbfc、border #e4e9f0/#eef1f6、accent #22b8a8；
 // 暗色 bg #0f172a、surface #1e293b、accent #2dd4bf。
@@ -361,7 +368,7 @@ var (
 	// 排序弹窗的一行标签：整行可拖动，所以挂上抓取光标。
 	tabOrderRow = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
-		s.Height(44), s.Padding(4, 8), s.Radius(8), s.Cursor(s.CursorGrab),
+		s.Height(tabOrderRowHeight), s.Padding(4, 8), s.Radius(8), s.Cursor(s.CursorGrab),
 	)
 	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(12), s.Radius(8),
 		s.BorderColor(colFieldBorder),
