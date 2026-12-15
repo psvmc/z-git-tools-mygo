@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -53,6 +54,8 @@ type Tab struct {
 	LoadingMore      *ui.Signal[bool]
 	HistoryScroll    *ui.ScrollState
 	Progress         *ui.Signal[float32]
+	progressGen      uint64
+	progressCancel   chan struct{}
 	Loading          *ui.Signal[bool]
 	Selected         *ui.Signal[map[string]bool]
 	Locate           *ui.Signal[string]
@@ -140,9 +143,10 @@ type commitDetail struct {
 
 // App 是应用的全部状态与业务操作入口。
 type App struct {
-	win   *mygo.Window
-	ctx   *ui.Context
-	store *config.Store
+	win          *mygo.Window
+	winMaximized *ui.Signal[bool]
+	ctx          *ui.Context
+	store        *config.Store
 
 	tabs       *ui.Signal[[]*Tab]
 	activeID   *ui.Signal[string]
@@ -252,16 +256,17 @@ type remoteRowState struct {
 
 func newApp() *App {
 	a := &App{
-		tabs:       ui.NewSignalFunc([]*Tab{}, nil),
-		activeID:   ui.NewSignal(welcomeTabID),
-		activeTab:  ui.NewSignal[*Tab](nil),
-		recent:     ui.NewSignalFunc([]string{}, nil),
-		recentStat: ui.NewSignalFunc([]models.RecentRepoLocalStatus{}, nil),
-		recentBusy: ui.NewSignal(false),
-		settings:   ui.NewSignal(models.AppSettings{}),
-		busy:       ui.NewSignal(false),
-		busyMsg:    ui.NewSignal(""),
-		autoTimer:  ui.NewSignal(true),
+		winMaximized: ui.NewSignal(false),
+		tabs:         ui.NewSignalFunc([]*Tab{}, nil),
+		activeID:     ui.NewSignal(welcomeTabID),
+		activeTab:    ui.NewSignal[*Tab](nil),
+		recent:       ui.NewSignalFunc([]string{}, nil),
+		recentStat:   ui.NewSignalFunc([]models.RecentRepoLocalStatus{}, nil),
+		recentBusy:   ui.NewSignal(false),
+		settings:     ui.NewSignal(models.AppSettings{}),
+		busy:         ui.NewSignal(false),
+		busyMsg:      ui.NewSignal(""),
+		autoTimer:    ui.NewSignal(true),
 
 		dialogClone:          ui.NewSignal(false),
 		cloneURL:             ui.NewSignal(""),
@@ -350,9 +355,15 @@ func (a *App) findTab(id string) *Tab {
 }
 
 func (a *App) setActive(id string) {
+	prev := a.activeID.Peek()
 	a.activeID.Set(id)
 	if id == welcomeTabID {
 		a.activeTab.Set(nil)
+		// 每次切回主页自动检查一次最近仓库的本地状态；
+		// 窗口尚未就绪时（启动早期）由视图的 Effect 首次检查。
+		if prev != welcomeTabID && a.win != nil {
+			a.refreshRecentStatus(false)
+		}
 		return
 	}
 	a.activeTab.Set(a.findTab(id))
@@ -824,13 +835,12 @@ func (a *App) refreshTabAsync(t *Tab, mode refreshMode, autoSync bool, done func
 	// 历史记录条数在主线程取好，后台 goroutine 不再读信号。
 	limit := t.LogLimit.Peek()
 	t.Loading.Set(true)
-	t.Progress.Set(5)
-	a.ui(func() {})
+	a.startProgress(t)
 	go func() {
 		defer func() {
 			a.ui(func() {
+				a.finishProgress(t)
 				t.Loading.Set(false)
-				t.Progress.Set(0)
 				if done != nil {
 					done()
 				}
@@ -877,10 +887,75 @@ func (a *App) refreshLocalAsync(t *Tab, done func()) {
 	}
 	limit := t.LogLimit.Peek()
 	t.Loading.Set(true)
+	a.startProgress(t)
 	go func() {
-		defer a.ui(func() { t.Loading.Set(false) })
+		defer a.ui(func() {
+			a.finishProgress(t)
+			t.Loading.Set(false)
+		})
 		snap := refreshSnapshotLocal(t.Path, refreshWithDetails, limit)
 		a.ui(func() { a.setTabStatus(t, snap) })
+	}()
+}
+
+// startProgress 让顶部进度条从 0 开始持续增长，刷新结束前不会到 100。
+// 进度渐近上限 90，越往后增长越慢；所有信号写入都在主线程执行。
+func (a *App) startProgress(t *Tab) {
+	if t.progressCancel != nil {
+		close(t.progressCancel)
+		t.progressCancel = nil
+	}
+	t.progressGen++
+	seq := t.progressGen
+	t.Progress.Set(0)
+	cancel := make(chan struct{})
+	t.progressCancel = cancel
+	go func() {
+		// 约 60fps 更新，按经过时间计算渐近曲线，避免 100ms 一跳的卡顿感。
+		ticker := time.NewTicker(16 * time.Millisecond)
+		defer ticker.Stop()
+		start := time.Now()
+		var last float32
+		for {
+			select {
+			case <-cancel:
+				return
+			case <-ticker.C:
+				const (
+					limit = 90.0
+					tau   = 1.6 // 秒，时间常数
+				)
+				elapsed := time.Since(start).Seconds()
+				p := float32(limit * (1 - math.Exp(-elapsed/tau)))
+				if p == last {
+					continue
+				}
+				last = p
+				a.ui(func() {
+					if t.progressGen == seq {
+						t.Progress.Set(p)
+					}
+				})
+			}
+		}
+	}()
+}
+
+// finishProgress 在刷新完成时把进度条立刻置为 100，短暂停留后归零。
+func (a *App) finishProgress(t *Tab) {
+	if t.progressCancel != nil {
+		close(t.progressCancel)
+		t.progressCancel = nil
+	}
+	seq := t.progressGen
+	t.Progress.Set(100)
+	go func() {
+		time.Sleep(350 * time.Millisecond)
+		a.ui(func() {
+			if t.progressGen == seq {
+				t.Progress.Set(0)
+			}
+		})
 	}()
 }
 

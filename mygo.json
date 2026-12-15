@@ -1,8 +1,9 @@
 {
   "name": "ZGit",
   "slug": "z-git-tools",
+  "main": "./app",
   "identifier": "com.z.gittools",
-  "version": "1.9.5",
+  "version": "1.9.6",
   "copyright": "© 2026 Z",
   "publisher": "Z",
   "icon": "resources/icon.png",

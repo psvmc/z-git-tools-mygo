@@ -10,6 +10,35 @@ import (
 const (
 	tabOrderRowHeight = 44
 	tabOrderInset     = 8
+	// titleBarHeight 是自绘标题栏的高度，与 WindowOptions.TitleBarHeight 保持一致。
+	titleBarHeight = 36
+)
+
+// 设计令牌：间距按 4/8/12/16/20/24、圆角按 4/6/8/10/12/99 收敛，
+// 字号收敛到 11/12/13/14/16（另保留品牌标题与大号数字），
+// 各视图优先引用这些常量，避免散落的魔法数字。
+const (
+	spaceXS  = 4
+	spaceSM  = 8
+	spaceMD  = 12
+	spaceLG  = 16
+	spaceXL  = 20
+	spaceXXL = 24
+
+	radiusXS   = 4
+	radiusSM   = 6
+	radiusMD   = 8
+	radiusLG   = 10
+	radiusXL   = 12
+	radiusPill = 99
+
+	fontSizeXS      = 11
+	fontSizeSM      = 12
+	fontSizeMD      = 13
+	fontSizeLG      = 14
+	fontSizeXL      = 16
+	fontSizeBrand   = 21
+	fontSizeDisplay = 24
 )
 
 // 设计变量与参考项目 frontend/src/styles/global.css 保持一致：
@@ -24,23 +53,44 @@ var (
 	colCardBorder   = s.LightDark(s.RGBA(15, 23, 42, 0.08), s.RGBA(148, 163, 184, 0.16))
 	colFieldBorder  = s.LightDark(s.Hex("#dbe3ee"), s.RGBA(148, 163, 184, 0.26))
 	colSidebar      = s.LightDark(s.Hex("#f8fafc"), s.Hex("#172033"))
-	colTabInactive  = s.LightDark(s.RGBA(15, 23, 42, 0.035), s.RGBA(148, 163, 184, 0.06))
-	colTabHover     = s.LightDark(s.RGBA(15, 23, 42, 0.07), s.RGBA(148, 163, 184, 0.12))
+	colTabInactive  = s.LightDark(s.Hex("#eef2f7"), s.RGBA(148, 163, 184, 0.10))
+	colTabHover     = s.LightDark(s.Hex("#e6ecf4"), s.RGBA(148, 163, 184, 0.16))
 	colTabBorderHi  = s.LightDark(s.RGBA(15, 23, 42, 0.14), s.RGBA(148, 163, 184, 0.28))
-	colAccentBorder = s.LightDark(s.RGBA(34, 184, 168, 0.32), s.RGBA(45, 212, 191, 0.35))
+	colAccentBorder = s.LightDark(s.RGBA(34, 184, 168, 0.30), s.RGBA(45, 212, 191, 0.32))
 	colHover        = s.LightDark(s.RGBA(15, 23, 42, 0.04), s.RGBA(148, 163, 184, 0.08))
-	colAccentDim    = s.LightDark(s.RGBA(34, 184, 168, 0.10), s.RGBA(45, 212, 191, 0.12))
-	colAccentSel    = s.LightDark(s.RGBA(34, 184, 168, 0.16), s.RGBA(45, 212, 191, 0.14))
-	colRowHover     = s.LightDark(s.RGBA(34, 184, 168, 0.06), s.RGBA(45, 212, 191, 0.09))
+	colAccentDim    = s.LightDark(s.RGBA(34, 184, 168, 0.09), s.RGBA(45, 212, 191, 0.11))
+	colAccentSel    = s.LightDark(s.RGBA(34, 184, 168, 0.14), s.RGBA(45, 212, 191, 0.13))
+	colRowHover     = s.LightDark(s.RGBA(34, 184, 168, 0.06), s.RGBA(45, 212, 191, 0.08))
 	colLocalHead    = s.LightDark(s.Hex("#ecfdf5"), s.RGBA(45, 212, 191, 0.12))
 	colWarnText     = s.LightDark(s.Hex("#b45309"), s.Hex("#fbbf24"))
-	colWarnBg       = s.LightDark(s.RGBA(245, 158, 11, 0.16), s.RGBA(245, 158, 11, 0.14))
+	colWarnBg       = s.LightDark(s.RGBA(245, 158, 11, 0.12), s.RGBA(245, 158, 11, 0.12))
 	colWarnBorder   = s.LightDark(s.RGBA(245, 158, 11, 0.28), s.RGBA(245, 158, 11, 0.30))
 	colInfoText     = s.LightDark(s.Hex("#1d4ed8"), s.Hex("#93c5fd"))
-	colInfoBg       = s.LightDark(s.RGBA(59, 130, 246, 0.14), s.RGBA(59, 130, 246, 0.20))
+	colInfoBg       = s.LightDark(s.RGBA(59, 130, 246, 0.10), s.RGBA(59, 130, 246, 0.14))
 	colDangerText   = s.LightDark(s.Hex("#b91c1c"), s.Hex("#fca5a5"))
-	colDangerBg     = s.LightDark(s.RGBA(239, 68, 68, 0.12), s.RGBA(239, 68, 68, 0.16))
+	colDangerBg     = s.LightDark(s.RGBA(239, 68, 68, 0.10), s.RGBA(239, 68, 68, 0.12))
 	white           = s.Hex("#ffffff")
+
+	// 遮罩、提交引用与文件状态等语义色统一收拢在这里。
+	colOverlay        = s.RGBA(0, 0, 0, 0.32)
+	colOverlaySoft    = s.RGBA(0, 0, 0, 0.25)
+	colWinClose       = s.Hex("#e81123")
+	colWinClosePress  = s.Hex("#c50f1f")
+	colRefRemote      = s.Hex("#3b82f6")
+	colRefTag         = s.Hex("#f59e0b")
+	colStatusModified = s.LightDark(s.Hex("#d97706"), s.Hex("#fbbf24"))
+	colStatusAdded    = s.LightDark(s.Hex("#059669"), s.Hex("#4ade80"))
+	colStatusDeleted  = s.LightDark(s.Hex("#dc2626"), s.Hex("#f87171"))
+	colStatusRenamed  = s.LightDark(s.Hex("#2563eb"), s.Hex("#60a5fa"))
+
+	// 主页最近仓库行的状态底色与描边。
+	colMissingBg       = s.LightDark(s.RGBA(148, 163, 184, 0.05), s.RGBA(148, 163, 184, 0.08))
+	colMissingBorder   = s.RGBA(148, 163, 184, 0.32)
+	colMissingIconBg   = s.RGBA(148, 163, 184, 0.16)
+	colDirtyOpenBg     = s.LightDark(s.RGBA(245, 158, 11, 0.04), s.RGBA(245, 158, 11, 0.06))
+	colDirtyOpenBorder = s.RGBA(245, 158, 11, 0.30)
+	colDirtyBorder     = s.RGBA(245, 158, 11, 0.26)
+	colOpenBg          = s.LightDark(s.RGBA(34, 184, 168, 0.04), s.RGBA(45, 212, 191, 0.06))
 )
 
 // 卡片与浮层的柔和阴影，亮色浅灰、暗色近黑，统一在这里定义便于复用处一致。
@@ -60,7 +110,8 @@ var (
 	}
 )
 
-// 语义化按钮色调，取自参考项目 buttons.css 的 btn-tone-* 变量。
+// 按钮色调整体收敛为三种：中性（次要操作）、主色（关键操作）、危险（破坏性操作），
+// 避免界面上同时出现过多高饱和色块。
 type buttonTone struct {
 	bg, bgHover, bgPressed s.Color
 	border, borderHover    s.Color
@@ -77,14 +128,14 @@ var (
 		text:        s.LightDark(s.Hex("#475569"), s.Hex("#cbd5e1")),
 		textHover:   s.LightDark(s.Hex("#334155"), s.Hex("#e2e8f0")),
 	}
-	tonePush = buttonTone{
-		bg:          s.LightDark(s.Hex("#eff6ff"), s.RGBA(59, 130, 246, 0.14)),
-		bgHover:     s.LightDark(s.Hex("#dbeafe"), s.RGBA(59, 130, 246, 0.22)),
-		bgPressed:   s.LightDark(s.Hex("#bfdbfe"), s.RGBA(59, 130, 246, 0.28)),
-		border:      s.LightDark(s.Hex("#bfdbfe"), s.RGBA(59, 130, 246, 0.28)),
-		borderHover: s.LightDark(s.Hex("#93c5fd"), s.RGBA(96, 165, 250, 0.38)),
-		text:        s.LightDark(s.Hex("#2563eb"), s.Hex("#93c5fd")),
-		textHover:   s.LightDark(s.Hex("#1d4ed8"), s.Hex("#bfdbfe")),
+	toneAccent = buttonTone{
+		bg:          colAccentDim,
+		bgHover:     colAccentSel,
+		bgPressed:   s.LightDark(s.RGBA(34, 184, 168, 0.20), s.RGBA(45, 212, 191, 0.18)),
+		border:      colAccentBorder,
+		borderHover: s.Palette.Accent,
+		text:        s.Palette.Accent,
+		textHover:   s.Palette.Accent,
 	}
 	toneFetch = buttonTone{
 		bg:          s.LightDark(s.Hex("#ecfeff"), s.RGBA(34, 211, 238, 0.10)),
@@ -96,67 +147,22 @@ var (
 		textHover:   s.LightDark(s.Hex("#0e7490"), s.Hex("#a5f3fc")),
 	}
 	tonePull = buttonTone{
-		bg:          s.LightDark(s.Hex("#eef2ff"), s.RGBA(99, 102, 241, 0.14)),
-		bgHover:     s.LightDark(s.Hex("#e0e7ff"), s.RGBA(99, 102, 241, 0.22)),
-		bgPressed:   s.LightDark(s.Hex("#c7d2fe"), s.RGBA(99, 102, 241, 0.28)),
-		border:      s.LightDark(s.Hex("#c7d2fe"), s.RGBA(99, 102, 241, 0.28)),
-		borderHover: s.LightDark(s.Hex("#a5b4fc"), s.RGBA(129, 140, 248, 0.38)),
+		bg:          s.LightDark(s.Hex("#eef2ff"), s.RGBA(99, 102, 241, 0.12)),
+		bgHover:     s.LightDark(s.Hex("#e0e7ff"), s.RGBA(99, 102, 241, 0.18)),
+		bgPressed:   s.LightDark(s.Hex("#c7d2fe"), s.RGBA(99, 102, 241, 0.24)),
+		border:      s.LightDark(s.Hex("#c7d2fe"), s.RGBA(99, 102, 241, 0.24)),
+		borderHover: s.LightDark(s.Hex("#a5b4fc"), s.RGBA(129, 140, 248, 0.34)),
 		text:        s.LightDark(s.Hex("#4f46e5"), s.Hex("#a5b4fc")),
 		textHover:   s.LightDark(s.Hex("#4338ca"), s.Hex("#c7d2fe")),
 	}
-	toneBranch = buttonTone{
-		bg:          s.LightDark(s.Hex("#f5f3ff"), s.RGBA(139, 92, 246, 0.14)),
-		bgHover:     s.LightDark(s.Hex("#ede9fe"), s.RGBA(139, 92, 246, 0.22)),
-		bgPressed:   s.LightDark(s.Hex("#ddd6fe"), s.RGBA(139, 92, 246, 0.28)),
-		border:      s.LightDark(s.Hex("#ddd6fe"), s.RGBA(139, 92, 246, 0.28)),
-		borderHover: s.LightDark(s.Hex("#c4b5fd"), s.RGBA(167, 139, 250, 0.38)),
-		text:        s.LightDark(s.Hex("#7c3aed"), s.Hex("#c4b5fd")),
-		textHover:   s.LightDark(s.Hex("#6d28d9"), s.Hex("#ddd6fe")),
-	}
 	toneDanger = buttonTone{
-		bg:          s.LightDark(s.Hex("#fff1f2"), s.RGBA(244, 63, 94, 0.12)),
-		bgHover:     s.LightDark(s.Hex("#ffe4e6"), s.RGBA(244, 63, 94, 0.18)),
-		bgPressed:   s.LightDark(s.Hex("#fecdd3"), s.RGBA(244, 63, 94, 0.24)),
-		border:      s.LightDark(s.Hex("#fecdd3"), s.RGBA(244, 63, 94, 0.26)),
-		borderHover: s.LightDark(s.Hex("#fda4af"), s.RGBA(251, 113, 133, 0.36)),
+		bg:          s.LightDark(s.Hex("#fff1f2"), s.RGBA(244, 63, 94, 0.10)),
+		bgHover:     s.LightDark(s.Hex("#ffe4e6"), s.RGBA(244, 63, 94, 0.16)),
+		bgPressed:   s.LightDark(s.Hex("#fecdd3"), s.RGBA(244, 63, 94, 0.22)),
+		border:      s.LightDark(s.Hex("#fecdd3"), s.RGBA(244, 63, 94, 0.24)),
+		borderHover: s.LightDark(s.Hex("#fda4af"), s.RGBA(251, 113, 133, 0.34)),
 		text:        s.LightDark(s.Hex("#e11d48"), s.Hex("#fda4af")),
 		textHover:   s.LightDark(s.Hex("#be123c"), s.Hex("#fecdd3")),
-	}
-	toneLog = buttonTone{
-		bg:          s.LightDark(s.Hex("#f0fdfa"), s.RGBA(34, 184, 168, 0.12)),
-		bgHover:     s.LightDark(s.Hex("#ccfbf1"), s.RGBA(34, 184, 168, 0.18)),
-		bgPressed:   s.LightDark(s.Hex("#99f6e4"), s.RGBA(34, 184, 168, 0.24)),
-		border:      s.LightDark(s.Hex("#99f6e4"), s.RGBA(34, 184, 168, 0.28)),
-		borderHover: s.LightDark(s.Hex("#5eead4"), s.RGBA(45, 212, 191, 0.38)),
-		text:        s.LightDark(s.Hex("#22b8a8"), s.Hex("#2dd4bf")),
-		textHover:   s.LightDark(s.Hex("#1da396"), s.Hex("#5eead4")),
-	}
-	toneWarn = buttonTone{
-		bg:          s.LightDark(s.Hex("#fffbeb"), s.RGBA(245, 158, 11, 0.12)),
-		bgHover:     s.LightDark(s.Hex("#fef3c7"), s.RGBA(245, 158, 11, 0.18)),
-		bgPressed:   s.LightDark(s.Hex("#fde68a"), s.RGBA(245, 158, 11, 0.24)),
-		border:      s.LightDark(s.Hex("#fde68a"), s.RGBA(245, 158, 11, 0.28)),
-		borderHover: s.LightDark(s.Hex("#fcd34d"), s.RGBA(251, 191, 36, 0.38)),
-		text:        s.LightDark(s.Hex("#d97706"), s.Hex("#fbbf24")),
-		textHover:   s.LightDark(s.Hex("#b45309"), s.Hex("#fcd34d")),
-	}
-	toneStage = buttonTone{
-		bg:          s.LightDark(s.Hex("#ecfdf5"), s.RGBA(16, 185, 129, 0.12)),
-		bgHover:     s.LightDark(s.Hex("#d1fae5"), s.RGBA(16, 185, 129, 0.18)),
-		bgPressed:   s.LightDark(s.Hex("#a7f3d0"), s.RGBA(16, 185, 129, 0.24)),
-		border:      s.LightDark(s.Hex("#a7f3d0"), s.RGBA(16, 185, 129, 0.28)),
-		borderHover: s.LightDark(s.Hex("#6ee7b7"), s.RGBA(52, 211, 153, 0.38)),
-		text:        s.LightDark(s.Hex("#059669"), s.Hex("#6ee7b7")),
-		textHover:   s.LightDark(s.Hex("#047857"), s.Hex("#a7f3d0")),
-	}
-	toneClone = buttonTone{
-		bg:          s.LightDark(s.Hex("#f0f9ff"), s.RGBA(14, 165, 233, 0.14)),
-		bgHover:     s.LightDark(s.Hex("#e0f2fe"), s.RGBA(14, 165, 233, 0.22)),
-		bgPressed:   s.LightDark(s.Hex("#bae6fd"), s.RGBA(14, 165, 233, 0.28)),
-		border:      s.LightDark(s.Hex("#bae6fd"), s.RGBA(14, 165, 233, 0.28)),
-		borderHover: s.LightDark(s.Hex("#7dd3fc"), s.RGBA(56, 189, 248, 0.38)),
-		text:        s.LightDark(s.Hex("#0284c7"), s.Hex("#7dd3fc")),
-		textHover:   s.LightDark(s.Hex("#0369a1"), s.Hex("#bae6fd")),
 	}
 )
 
@@ -176,9 +182,9 @@ var btnPlainBorder = btnBorderLine(s.Palette.Border)
 // toneButtonStyle 是 toneButton 一类按钮的共用外观。
 func toneButtonStyle(tone buttonTone) s.Attr {
 	return s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Height(30), s.Padding(0, 11),
-		s.Radius(8), btnBorder, btnBorderLine(tone.border),
-		s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(12), btnFontWeight,
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(30), s.Padding(0, 11),
+		s.Radius(radiusMD), btnBorder, btnBorderLine(tone.border),
+		s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(fontSizeSM), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed), s.BorderColor(tone.borderHover)),
 	)
@@ -217,9 +223,9 @@ func toneButtonBusy(label string, tone buttonTone, icon *ui.SVG, busy func() boo
 // toneMiniButton 是文件行与分区标题里的 tiny 按钮。
 func toneMiniButton(label string, tone buttonTone) ui.Element {
 	return ui.Button(label).Style(
-		s.Height(24), s.Padding(0, 9), s.Radius(7),
+		s.Height(24), s.Padding(0, 9), s.Radius(radiusSM),
 		btnBorder, btnBorderLine(tone.border), s.Background(tone.bg),
-		s.TextColor(tone.text), s.FontSize(11), btnFontWeight,
+		s.TextColor(tone.text), s.FontSize(fontSizeXS), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed)),
 	)
@@ -229,7 +235,7 @@ func toneMiniButton(label string, tone buttonTone) ui.Element {
 func tonePill(label string, tone buttonTone) ui.Element {
 	return ui.Row().Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(20), s.Padding(0, 8),
-		s.Radius(99), s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(11),
+		s.Radius(radiusPill), s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(fontSizeXS),
 	).Children(func() {
 		ui.Text(label)
 	})
@@ -239,9 +245,9 @@ func tonePill(label string, tone buttonTone) ui.Element {
 // 避免每行右侧都挂一块高饱和按钮把列表压得拥挤。
 func toneGhostButton(label string, tone buttonTone) ui.Element {
 	return ui.Button(label).Style(
-		s.Height(24), s.Padding(0, 9), s.Radius(7),
+		s.Height(24), s.Padding(0, 9), s.Radius(radiusSM),
 		btnBorder, s.BorderColor(s.Transparent), s.Background(s.Transparent),
-		s.TextColor(colSecondary), s.FontSize(11), btnFontWeight,
+		s.TextColor(colSecondary), s.FontSize(fontSizeXS), btnFontWeight,
 		s.Hover(s.Background(tone.bg), btnBorderLine(tone.border), s.TextColor(tone.text)),
 		s.Pressed(s.Background(tone.bgPressed)),
 	)
@@ -250,7 +256,47 @@ func toneGhostButton(label string, tone buttonTone) ui.Element {
 var (
 	appRoot = s.Of(
 		s.Direction(s.Vertical), s.Width(s.Fill), s.Height(s.Fill),
-		s.Background(s.Palette.Background), s.FontSize(13),
+		s.Background(s.Palette.Background), s.FontSize(fontSizeMD),
+	)
+
+	// 自绘标题栏：和标签栏、工具栏共用 Surface 底色，底部用细线与内容分区。
+	titleBarStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(titleBarHeight),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+		s.NoShrink(true),
+	)
+	titleBrand = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+		s.Height(s.Fill), s.Padding(0, 12),
+	)
+	titleBrandText = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Baseline), s.Gap(spaceSM),
+	)
+	titleBrandMark = s.Of(
+		s.Width(22), s.Height(22), s.Radius(radiusSM),
+		s.Align(s.Center), s.Justify(s.Center),
+		s.Background(colAccentDim), s.NoShrink(true),
+	)
+	titleVersion = s.Of(
+		s.FontSize(fontSizeXS), s.TextColor(colMuted), s.FixedLineHeight(18),
+	)
+	winControls = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(s.Fill), s.NoShrink(true),
+	)
+	winBtn = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(46), s.Height(titleBarHeight), s.Cursor(s.CursorPointer),
+		s.Background(s.Transparent), s.TextColor(colSecondary),
+		s.Hover(s.Background(colHover), s.TextColor(s.Palette.Text)),
+		s.Pressed(s.Background(colTabHover)),
+	)
+	winCloseBtn = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(46), s.Height(titleBarHeight), s.Cursor(s.CursorPointer),
+		s.Background(s.Transparent), s.TextColor(colSecondary),
+		s.Hover(s.Background(colWinClose), s.TextColor(s.Palette.AccentText)),
+		s.Pressed(s.Background(colWinClosePress), s.TextColor(s.Palette.AccentText)),
 	)
 
 	// 顶部标签栏与工具栏共用底色，标签做浮起的胶囊；
@@ -258,43 +304,43 @@ var (
 	tabBarStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(44),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colBorderLight),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colBorderLight),
 		s.NoShrink(true),
 	)
 	tabNav = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.MinWidth(0),
-		s.Padding(7, 8), s.Gap(4))
+		s.Padding(7, 8), s.Gap(spaceXS))
 	tabChip = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7), s.Padding(0, 13), s.Height(30),
-		s.MaxWidth(240), s.Radius(8), s.Cursor(s.CursorPointer),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 13), s.Height(30),
+		s.MaxWidth(240), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(s.Transparent),
-		s.TextColor(colSecondary), s.FontSize(14), s.FontWeight(s.Medium),
+		s.TextColor(colSecondary), s.FontSize(fontSizeLG), s.FontWeight(s.Medium),
 		s.Hover(s.Background(colTabHover), s.TextColor(s.Palette.Text)),
-		s.Checked(s.Background(colAccentDim), s.BorderColor(colAccentBorder),
+		s.Checked(s.Background(colAccentSel),
 			s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),
 	)
 	tabAdd = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Width(30), s.Height(30),
-		s.Radius(8), s.Cursor(s.CursorPointer), s.Background(s.Transparent),
+		s.Radius(radiusMD), s.Cursor(s.CursorPointer), s.Background(s.Transparent),
 		s.TextColor(colMuted), s.Hover(s.Background(colHover)),
 	)
 	tabClose = s.Of(
-		s.Width(20), s.Height(20), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(20), s.Height(20), s.Radius(radiusXS), s.Align(s.Center), s.Justify(s.Center),
 		s.TextColor(colMuted), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.RGBA(15, 23, 42, 0.08)), s.TextColor(s.Palette.Text)),
 	)
-	dirtyDot   = s.Of(s.Width(6), s.Height(6), s.Radius(99), s.Background(s.Palette.Warning))
+	dirtyDot   = s.Of(s.Width(6), s.Height(6), s.Radius(radiusPill), s.Background(s.Palette.Warning))
 	tabActions = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(0, 12),
-		s.BorderWidth(0, 0, 0, 1), s.BorderColor(colHairline), s.NoShrink(true),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12),
+		s.BorderWidth(0, 0, 0, 0.5), s.BorderColor(colHairline), s.NoShrink(true),
 	)
-	// 标签栏右侧的“排序”“批量同步”按钮用 toneButtonStyle，按功能上色。
+	// 标签栏右侧的“排序”“批量同步”按钮：排序中性、同步用主色强调。
 	toolbarStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(48), s.Padding(0, 16),
-		s.Gap(8), s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline), s.NoShrink(true),
+		s.Gap(spaceSM), s.Background(s.Palette.Surface),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline), s.NoShrink(true),
 	)
 	// 工具栏最右侧的图标按钮由 toneIconBtn 按功能上色。
-	toolbarDivider = s.Of(s.Width(1), s.Height(18), s.Margin(0, 6), s.Background(colHairline))
+	toolbarDivider = s.Of(s.Width(0.5), s.Height(18), s.Margin(0, 6), s.Background(colHairline))
 
 	workspaceRoot = s.Of(s.Direction(s.Vertical), s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 	workspaceBody = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
@@ -304,13 +350,13 @@ var (
 	sideStyle = s.Of(
 		s.Width(248), s.MinWidth(248), s.Height(s.Fill), s.Padding(12, 0, 8, 0),
 		s.Gap(0), s.Background(colSidebar),
-		s.BorderWidth(0, 1, 0, 0), s.BorderColor(colHairline), s.NoShrink(true),
+		s.BorderWidth(0, 0.5, 0, 0), s.BorderColor(colHairline), s.NoShrink(true),
 	)
-	sideSectionTitle = s.Of(s.Padding(14, 16, 8, 16), s.FontSize(11), s.FontWeight(s.Semibold),
+	sideSectionTitle = s.Of(s.Padding(14, 16, 8, 16), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 		s.TextColor(colMuted), s.LetterSpacing(0.4))
 	sideMenuRow = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Height(34), s.Padding(0, 8),
-		s.Margin(2, 8), s.Radius(8), s.Cursor(s.CursorPointer), s.FontSize(13), s.TextColor(colSecondary),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(34), s.Padding(0, 8),
+		s.Margin(2, 8), s.Radius(radiusMD), s.Cursor(s.CursorPointer), s.FontSize(fontSizeMD), s.TextColor(colSecondary),
 		s.Hover(s.Background(colHover)),
 		s.Checked(s.Background(colAccentDim), s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),
 	)
@@ -319,59 +365,59 @@ var (
 	// filterInputBox 是侧栏的搜索框：Surface 底 + 描边 + 聚焦高亮，
 	// 左侧放大镜、右侧快捷键徽章/清空按钮都收在这一条里。
 	filterInputBox = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
-		s.Height(32), s.Padding(0, 9), s.Radius(8),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+		s.Height(32), s.Padding(0, 9), s.Radius(radiusMD),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(colFieldBorder),
 		s.FocusWithin(s.BorderColor(colAccentBorder)),
 	)
 	filterHint = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(18), s.Padding(0, 6), s.Radius(5),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(18), s.Padding(0, 6), s.Radius(radiusXS),
 		s.Background(colHover), s.NoShrink(true),
 	)
 	sideRow = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7), s.Padding(4, 8),
-		s.MinHeight(27), s.Radius(7), s.Cursor(s.CursorPointer), s.FontSize(12),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(4, 8),
+		s.MinHeight(27), s.Radius(radiusSM), s.Cursor(s.CursorPointer), s.FontSize(fontSizeSM),
 		s.Hover(s.Background(colHover)),
 		s.Checked(s.Background(colAccentSel), s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),
 	)
 	mutedText = s.TextColor(colMuted)
-	smallText = s.Of(s.FontSize(11), s.TextColor(colSecondary))
+	smallText = s.Of(s.FontSize(fontSizeXS), s.TextColor(colSecondary))
 
 	panelStyle  = s.Of(s.Direction(s.Vertical), s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 	panelHeader = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(0, 12),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12),
 		s.MinHeight(34), s.Background(colSidebar),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline), s.NoShrink(true),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline), s.NoShrink(true),
 	)
-	panelTitle = s.Of(s.FontWeight(s.Semibold), s.FontSize(12), s.TextColor(colSecondary))
+	panelTitle = s.Of(s.FontWeight(s.Semibold), s.FontSize(fontSizeSM), s.TextColor(colSecondary))
 	countBadge = s.Of(
-		s.Height(18), s.Padding(0, 7), s.Radius(99), s.FontSize(11), s.FontWeight(s.Semibold),
+		s.Height(18), s.Padding(0, 7), s.Radius(radiusPill), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 		s.Background(colAccentDim), s.TextColor(s.Palette.Accent),
 	)
 	fileRowStyle = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(30), s.Gap(8),
-		s.Padding(0, 8), s.Margin(1, 4), s.Radius(7), s.Cursor(s.CursorPointer),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(30), s.Gap(spaceSM),
+		s.Padding(0, 8), s.Margin(1, 4), s.Radius(radiusSM), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(colHover)),
 		s.Checked(s.Background(colAccentSel)),
 	)
-	filePathText = s.Of(s.SingleLine(true), s.FontSize(12))
+	filePathText = s.Of(s.SingleLine(true), s.FontSize(fontSizeSM))
 	// fileNameRow 让文件名占满剩余宽度，大小标签紧跟在文件名后面。
-	fileNameRow = s.Of(s.Grow(1), s.MinWidth(0), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
+	fileNameRow = s.Of(s.Grow(1), s.MinWidth(0), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM))
 	// fileSizeTag 是文件名后的大小标签，与标黄的文件名同一套警示色。
 	// 与提交人胶囊一样用 Row 承载文字：Text 固定高度时文字从顶部排，
 	// 行设 Align(Center) 才能垂直居中；NoShrink 让长路径时标签不被压缩。
 	fileSizeTag = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(18),
-		s.Padding(0, 7), s.Radius(99), s.FontSize(11), s.FontWeight(s.Semibold),
+		s.Padding(0, 7), s.Radius(radiusPill), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 		s.Background(colWarnBg), s.TextColor(colWarnText), s.NoShrink(true),
 	)
 	fileStatusBox = s.Of(
-		s.Width(18), s.Height(18), s.Radius(4),
-		s.Align(s.Center), s.Justify(s.Center), s.FontSize(10), s.FontWeight(s.Bold),
+		s.Width(18), s.Height(18), s.Radius(radiusXS),
+		s.Align(s.Center), s.Justify(s.Center), s.FontSize(fontSizeXS), s.FontWeight(s.Bold),
 	)
 	checkBox = s.Of(
-		s.Width(14), s.Height(14), s.Radius(3), s.BorderWidth(1),
+		s.Width(14), s.Height(14), s.Radius(radiusXS), s.BorderWidth(1),
 		s.BorderColor(colTabBorderHi), s.Background(s.Palette.Surface),
 		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 		s.Checked(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent)),
@@ -381,81 +427,81 @@ var (
 		s.Direction(s.Vertical), s.Gap(0), s.Padding(0, 14), s.Height(168), s.NoShrink(true),
 		s.Background(colSidebar),
 	)
-	commitHeader = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8),
+	commitHeader = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
 		s.Padding(11, 0, 9, 0), s.NoShrink(true))
-	commitFooter = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
+	commitFooter = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD),
 		s.Padding(11, 0, 11, 0), s.NoShrink(true))
 
 	historyHeader = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(34), s.Padding(0, 12),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
 		s.Background(colSidebar), s.NoShrink(true),
 	)
 	historyRowStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(32), s.Padding(0, 12),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(colRowHover)),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
 		s.Checked(s.Background(colAccentSel)),
 	)
-	historyColTitle = s.Of(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(colMuted),
+	historyColTitle = s.Of(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colMuted),
 		s.LetterSpacing(0.3))
 	historyEmptyBox = s.Of(s.Grow(1), s.MinHeight(160), s.Width(s.Fill),
-		s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(12))
+		s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceMD))
 	refTagStyle = s.Of(
-		s.Height(20), s.Padding(0, 7), s.Radius(7), s.FontSize(11), s.SingleLine(true),
+		s.Height(20), s.Padding(0, 7), s.Radius(radiusSM), s.FontSize(fontSizeXS), s.SingleLine(true),
 		s.MaxWidth(120), s.MaxLines(1), s.BorderWidth(1),
 	)
 	// 提交人胶囊用 Row 承载文字：Text 自身设了固定高度时文字从顶部排，
 	// 不会垂直居中；行设 Align(Center) 后文字才能落在胶囊中线上。
 	authorPill = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(21),
-		s.Padding(0, 8), s.Radius(99), s.NoShrink(true),
+		s.Padding(0, 8), s.Radius(radiusPill), s.NoShrink(true),
 	)
-	dialogRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
+	dialogRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM))
 	// 排序弹窗的一行标签：整行可拖动，所以挂上抓取光标；
 	// RowStyle 会覆盖列表默认的行样式，悬浮底色要显式加上。
 	tabOrderRow = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
-		s.Height(tabOrderRowHeight), s.Padding(4, 8), s.Radius(8), s.Cursor(s.CursorGrab),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD),
+		s.Height(tabOrderRowHeight), s.Padding(4, 8), s.Radius(radiusMD), s.Cursor(s.CursorGrab),
 		s.Hover(s.Background(colRowHover)),
 	)
-	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(12), s.Radius(8),
+	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(fontSizeSM), s.Radius(radiusMD),
 		s.BorderColor(colFieldBorder),
 		s.Focused(s.BorderColor(colAccentBorder)),
 	)
 	// remoteCardStyle 是远程仓库设置里每一项的卡片：浅底 + 描边 + 圆角，
 	// 把名称/地址字段收进独立容器，和多行裸输入框的表格观感区分开。
 	remoteCardStyle = s.Of(
-		s.Direction(s.Vertical), s.Width(s.Fill), s.Gap(8), s.Padding(12),
-		s.Radius(10), s.Background(colSidebar), s.BorderWidth(1), s.BorderColor(colHairline),
+		s.Direction(s.Vertical), s.Width(s.Fill), s.Gap(spaceSM), s.Padding(12),
+		s.Radius(radiusLG), s.Background(colSidebar), s.BorderWidth(1), s.BorderColor(colHairline),
 	)
-	dlgFooter = s.Of(s.Direction(s.Horizontal), s.Gap(10), s.Justify(s.End), s.Padding(4, 0, 0, 0))
-	dlgTitle  = s.Of(s.FontSize(16), s.FontWeight(s.Semibold))
+	dlgFooter = s.Of(s.Direction(s.Horizontal), s.Gap(spaceMD), s.Justify(s.End), s.Width(s.Fill), s.Padding(4, 0, 0, 0))
+	dlgTitle  = s.Of(s.FontSize(fontSizeXL), s.FontWeight(s.Semibold))
 
 	// 欢迎页与参考项目 --sidebar-width / padding 一致。
 	welcomeSide = s.Of(
 		s.Width(248), s.MinWidth(248), s.Height(s.Fill), s.Padding(26, 20, 24, 20),
 		s.Gap(0), s.Background(colSidebar), s.NoShrink(true),
-		s.BorderWidth(0, 1, 0, 0), s.BorderColor(colHairline),
+		s.BorderWidth(0, 0.5, 0, 0), s.BorderColor(colHairline),
 	)
-	brandTitle = s.Of(s.FontSize(21), s.FontWeight(s.Semibold), s.LetterSpacing(0.2))
-	heroIcon   = s.Of(s.Width(54), s.Height(54), s.Radius(15), s.Background(colAccentDim),
+	brandTitle = s.Of(s.FontSize(fontSizeBrand), s.FontWeight(s.Semibold), s.LetterSpacing(0.2))
+	heroIcon   = s.Of(s.Width(54), s.Height(54), s.Radius(radiusXL), s.Background(colAccentDim),
 		s.Align(s.Center), s.Justify(s.Center))
 	welcomeMain = s.Of(s.Direction(s.Vertical), s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
 		s.Background(s.Palette.Surface))
-	recentHeader = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(16),
+	recentHeader = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceLG),
 		s.Padding(14, 24), s.Height(50), s.NoShrink(true),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline))
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline))
 	recentRow = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(12, 14),
-		s.Radius(10), s.Cursor(s.CursorPointer),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Padding(12, 14),
+		s.Radius(radiusLG), s.Cursor(s.CursorPointer),
 		s.BorderWidth(1), s.BorderColor(colCardBorder), s.Background(s.Palette.Surface),
 		s.Shadow(shadowCard),
 		s.Hover(s.Background(colAccentSel), s.BorderColor(colAccentBorder)),
 	)
-	recentIconBox = s.Of(s.Width(34), s.Height(34), s.Radius(9), s.Background(colAccentDim),
+	recentIconBox = s.Of(s.Width(34), s.Height(34), s.Radius(radiusMD), s.Background(colAccentDim),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	repoName  = s.Of(s.FontWeight(s.Medium), s.FontSize(13), s.SingleLine(true))
-	repoPath  = s.Of(s.FontSize(11), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
-	statusTag = s.Of(s.Height(18), s.Padding(0, 7), s.Radius(99), s.FontSize(11), s.MaxLines(1))
+	repoName  = s.Of(s.FontWeight(s.Medium), s.FontSize(fontSizeMD), s.SingleLine(true))
+	repoPath  = s.Of(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+	statusTag = s.Of(s.Height(18), s.Padding(0, 7), s.Radius(radiusPill), s.FontSize(fontSizeXS), s.MaxLines(1))
 )

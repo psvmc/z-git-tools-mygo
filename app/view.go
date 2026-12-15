@@ -14,6 +14,11 @@ func svgIcon(shapes string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
 }
 
+// winIcon 解析标题栏窗口控件用的细描边图标，线条比普通功能图标更轻。
+func winIcon(shapes string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
+}
+
 var (
 	iconHome     = svgIcon(`<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>`)
 	iconFolder   = svgIcon(`<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
@@ -42,6 +47,12 @@ var (
 	// 侧边栏分组折叠标题的箭头：展开向下、折叠向右。
 	iconChevronDown  = svgIcon(`<path d="m6 9 6 6 6-6"/>`)
 	iconChevronRight = svgIcon(`<path d="m9 6 6 6-6 6"/>`)
+
+	// 自绘标题栏的窗口控件图标。
+	iconWinMin     = winIcon(`<path d="M5 12h14"/>`)
+	iconWinMax     = winIcon(`<rect x="4.5" y="4.5" width="15" height="15" rx="2"/>`)
+	iconWinRestore = winIcon(`<rect x="4.5" y="8.5" width="11" height="11" rx="1.8"/><path d="M8.5 8.5v-2A1.5 1.5 0 0 1 10 5h8a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-2"/>`)
+	iconWinClose   = winIcon(`<path d="M6 6l12 12M18 6 6 18"/>`)
 )
 
 func (a *App) view() {
@@ -53,6 +64,7 @@ func (a *App) view() {
 	})
 	root := ui.Column().Style(appRoot)
 	root.Children(func() {
+		a.titleBar()
 		a.tabBar()
 		ui.DynamicOn(func() string { return a.activeID.Get() }, func(id string) {
 			if id == welcomeTabID {
@@ -99,6 +111,73 @@ func (a *App) view() {
 	})
 }
 
+// titleBar 是应用自绘的顶部标题栏：左侧品牌名与版本，右侧窗口控件，
+// 空白处可拖动窗口，双击等同系统标题栏（最大化 / 还原）。
+func (a *App) titleBar() {
+	ui.Row().DragWindow().Style(titleBarStyle).Children(func() {
+		ui.Row().Style(titleBrand).Children(func() {
+			ui.Row().Style(titleBrandMark).Children(func() {
+				ui.Icon(iconBranch).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.Accent))
+			})
+			ui.Row().Style(titleBrandText).Children(func() {
+				ui.Text("ZGit").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold), s.LetterSpacing(0.2), s.FixedLineHeight(18))
+				ui.Text("v" + Version).Style(titleVersion)
+			})
+		})
+		ui.Spacer()
+		ui.Row().Style(winControls).Children(func() {
+			minBtn := ui.Row().Style(winBtn)
+			minBtn.Label("最小化")
+			minBtn.OnClick(func() {
+				if a.win != nil {
+					a.win.Minimize()
+				}
+			})
+			minBtn.Children(func() {
+				ui.Icon(iconWinMin).Style(s.Width(12), s.Height(12))
+			})
+
+			maxBtn := ui.Row().Style(winBtn)
+			maxBtn.Label(func() string {
+				if a.winMaximized.Get() {
+					return "还原"
+				}
+				return "最大化"
+			})
+			maxBtn.OnClick(func() {
+				if a.win == nil {
+					return
+				}
+				if a.winMaximized.Peek() {
+					a.win.Unmaximize()
+				} else {
+					a.win.Maximize()
+				}
+			})
+			maxBtn.Children(func() {
+				ui.Show(func() bool { return !a.winMaximized.Get() }, func() {
+					ui.Icon(iconWinMax).Style(s.Width(12), s.Height(12))
+				}, func() {
+					ui.Icon(iconWinRestore).Style(s.Width(12), s.Height(12))
+				})
+			})
+			// 标记为最大化按钮，Windows 11 悬停时会显示系统的贴靠布局。
+			maxBtn.MaximizeButton()
+
+			closeBtn := ui.Row().Style(winCloseBtn)
+			closeBtn.Label("关闭")
+			closeBtn.OnClick(func() {
+				if a.win != nil {
+					a.win.Close()
+				}
+			})
+			closeBtn.Children(func() {
+				ui.Icon(iconWinClose).Style(s.Width(12), s.Height(12))
+			})
+		})
+	})
+}
+
 func (a *App) tabBar() {
 	ui.Row().Style(tabBarStyle).Children(func() {
 		ui.Row().Style(tabNav).Children(func() {
@@ -129,7 +208,7 @@ func (a *App) tabBar() {
 						ui.Box().Style(dirtyDot).Tooltip("有待提交或与远程不一致")
 					})
 					ui.Row().Style(tabClose).Label("关闭标签").OnClick(func() { a.closeTab(t.ID) }).Children(func() {
-						ui.Text("×").Style(s.FontSize(13), s.TextColor(colMuted))
+						ui.Text("×").Style(s.FontSize(fontSizeMD), s.TextColor(colMuted))
 					})
 				})
 				chip.OnClick(func() { a.setActive(t.ID) })
@@ -152,25 +231,25 @@ func (a *App) tabBar() {
 		})
 
 		ui.Row().Style(tabActions).Children(func() {
-			order := ui.Button("").Style(toneButtonStyle(toneClone))
+			order := ui.Button("").Style(toneButtonStyle(toneSoft))
 			order.Label("调整标签顺序")
 			order.Children(func() {
-				ui.Icon(iconSort).Style(s.Width(15), s.Height(15), s.TextColor(toneClone.text))
+				ui.Icon(iconSort).Style(s.Width(15), s.Height(15), s.TextColor(toneSoft.text))
 				ui.Text("排序")
 			})
 			order.Disabled(func() bool { return len(a.tabs.Get()) < 2 })
 			order.OnClick(func() { a.dialogTabOrder.Set(true) })
 
-			batch := ui.Button("").Style(toneButtonStyle(toneStage))
+			batch := ui.Button("").Style(toneButtonStyle(toneAccent))
 			batch.Label("批量同步")
 			batch.Children(func() {
-				ui.Icon(iconFetch).Style(s.Width(15), s.Height(15), s.TextColor(toneStage.text))
+				ui.Icon(iconFetch).Style(s.Width(15), s.Height(15), s.TextColor(toneAccent.text))
 				ui.Text(func() string { return "批量同步" })
 				ui.Show(func() bool { return dirty.Get() > 0 }, func() {
 					ui.Row().Style(
-						s.Height(18), s.Padding(0, 5), s.Radius(99), s.Align(s.Center),
+						s.Height(18), s.Padding(0, 5), s.Radius(radiusPill), s.Align(s.Center),
 						s.Background(colWarnBg), s.TextColor(colWarnText),
-						s.FontSize(11), s.FontWeight(s.Semibold),
+						s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 					).Children(func() {
 						ui.Text(func() string { return fmt.Sprint(dirty.Get()) })
 					})
@@ -189,34 +268,27 @@ func (a *App) busyOverlay() {
 		ui.Column().Style(
 			s.Width(s.Fill), s.Height(s.Fill),
 			s.Align(s.Center), s.Justify(s.Center),
-			s.Background(s.RGBA(0, 0, 0, 0.32)),
+			s.Background(colOverlay),
 		).Hidden(func() bool { return !a.busy.Get() }).Modal().Children(func() {
 			ui.Row().Style(
-				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
-				s.Padding(12, 20), s.Radius(12),
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD),
+				s.Padding(12, 20), s.Radius(radiusXL),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
 				s.Shadow(shadowDialog),
 			).Children(func() {
 				ui.Spinner()
 				ui.Text(func() string { return a.busyMsg.Get() }).
-					Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+					Style(s.FontSize(fontSizeMD), s.TextColor(s.Palette.Text))
 			})
 		})
 	})
 }
 
 func (a *App) progressBar(t *Tab) {
-	ui.Row().Style(s.Height(2), s.Width(s.Fill), s.MinHeight(2), s.NoShrink(true),
-		s.Background(s.Palette.Surface)).Children(func() {
-		ui.Box().Style(
-			s.Height(2), s.Background(s.Palette.Accent),
-			s.Width(func() s.Length {
-				p := t.Progress.Get()
-				if p <= 0 {
-					return s.Px(0)
-				}
-				return s.Percent(p)
-			}),
-		)
-	})
+	ui.ProgressBar(func() float64 {
+		return float64(t.Progress.Get()) / 100
+	}).Label("正在刷新").Style(
+		s.Height(2), s.MinHeight(2), s.MinWidth(0), s.Radius(0),
+		s.Width(s.Fill), s.NoShrink(true), s.Background(s.Palette.Surface),
+	)
 }

@@ -33,8 +33,16 @@ func main() {
 			Height:   720,
 			MinWidth: 960, MinHeight: 600,
 			StateKey: "zgit-mygo",
-			Content:  ui.View(app.view),
+			// 隐藏原生标题栏与窗口按钮，由应用内的自绘标题栏统一绘制；
+			// 保留系统阴影、圆角和可调整大小的边缘（包括上边缘）。
+			TitleBarStyle:     mygo.TitleBarHidden,
+			TitleBarHeight:    titleBarHeight,
+			HideWindowButtons: true,
+			Content:           ui.View(app.view),
 		})
+		app.winMaximized.Set(app.win.IsMaximized())
+		app.win.OnMaximize(func() { app.ui(func() { app.winMaximized.Set(true) }) })
+		app.win.OnUnmaximize(func() { app.ui(func() { app.winMaximized.Set(false) }) })
 		// 会话恢复到首帧之后再跑：恢复标签要读若干仓库，放在窗口创建之后立即执行
 		// 会把首帧一并拖住，窗口迟迟不出现。
 		app.win.OnReadyToShow(func() { app.restoreSession() })

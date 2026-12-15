@@ -12,30 +12,30 @@ import (
 
 var (
 	welcomeBrand    = s.Of(s.Padding(4, 4, 24, 4))
-	welcomeSubtitle = s.Of(s.FontSize(12), s.TextColor(colMuted), s.Margin(6, 0, 0, 0))
-	welcomeActions  = s.Of(s.Padding(20, 0, 0, 0), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colBorderLight))
-	welcomeBtnCol   = s.Of(s.Direction(s.Vertical), s.Gap(10))
-	welcomeFooter   = s.Of(s.Direction(s.Vertical), s.Gap(8), s.Margin(20, 0, 0, 0))
+	welcomeSubtitle = s.Of(s.FontSize(fontSizeSM), s.TextColor(colMuted), s.Margin(6, 0, 0, 0))
+	welcomeActions  = s.Of(s.Padding(20, 0, 0, 0), s.BorderWidth(0.5, 0, 0, 0), s.BorderColor(colBorderLight))
+	welcomeBtnCol   = s.Of(s.Direction(s.Vertical), s.Gap(spaceMD))
+	welcomeFooter   = s.Of(s.Direction(s.Vertical), s.Gap(spaceSM), s.Margin(20, 0, 0, 0))
 	recentCountPill = s.Of(
-		s.Height(20), s.Padding(0, 6), s.Radius(99), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(colAccentDim), s.TextColor(s.Palette.Accent), s.FontSize(11), s.FontWeight(s.Semibold),
+		s.Height(20), s.Padding(0, 6), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(colAccentDim), s.TextColor(s.Palette.Accent), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 	)
 	recentDirtyPill = s.Of(
-		s.Height(16), s.Padding(0, 5), s.Radius(8), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(colWarnBg), s.TextColor(colWarnText), s.FontSize(10), s.FontWeight(s.Semibold),
+		s.Height(16), s.Padding(0, 5), s.Radius(radiusMD), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(colWarnBg), s.TextColor(colWarnText), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 	)
-	recentSearch = s.Of(s.Width(200), s.Height(30), s.Radius(8), s.FontSize(12))
+	recentSearch = s.Of(s.Width(200), s.Height(30), s.Radius(radiusMD), s.FontSize(fontSizeSM))
 	recentBody   = s.Of(s.Padding(16, 24, 24, 24))
-	recentList   = s.Of(s.Direction(s.Vertical), s.Gap(6), s.Width(s.Fill))
-	recentTitle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
-	recentPathLn = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
+	recentList   = s.Of(s.Direction(s.Vertical), s.Gap(spaceSM), s.Width(s.Fill))
+	recentTitle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM))
+	recentPathLn = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM))
 	recentBtn    = s.Of(
-		s.Width(22), s.Height(22), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(22), s.Height(22), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(s.Transparent), s.TextColor(colMuted), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(colHover), s.TextColor(s.Palette.Text)),
 	)
 	recentEmptyBox = s.Of(s.Grow(1), s.MinHeight(240), s.Align(s.Center), s.Justify(s.Center),
-		s.Gap(10), s.Width(s.Fill))
+		s.Gap(spaceMD), s.Width(s.Fill))
 )
 
 func (a *App) welcomeView() {
@@ -95,9 +95,9 @@ func (a *App) welcomeView() {
 
 		ui.Column().Style(welcomeMain).Children(func() {
 			ui.Row().Style(recentHeader).Children(func() {
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
 					ui.Icon(iconHistory).Style(s.Width(15), s.Height(15), s.TextColor(colMuted))
-					ui.Text("最近打开").Style(s.FontSize(13), s.FontWeight(s.Semibold))
+					ui.Text("最近打开").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
 					ui.Show(func() bool { return len(a.recent.Get()) > 0 }, func() {
 						ui.Row().Style(recentCountPill).Children(func() {
 							ui.Text(func() string { return fmt.Sprint(len(a.recent.Get())) })
@@ -106,9 +106,9 @@ func (a *App) welcomeView() {
 				})
 				ui.Spacer()
 				ui.Show(func() bool { return len(a.recent.Get()) > 0 }, func() {
-					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
 						ui.TextInput(search).Placeholder("搜索仓库...").Style(recentSearch)
-						btn := toneButtonBusy("刷新", toneFetch, iconRefresh, func() bool { return a.recentBusy.Get() })
+						btn := toneButtonBusy("刷新", toneSoft, iconRefresh, func() bool { return a.recentBusy.Get() })
 						btn.Children(func() {
 							ui.Show(func() bool { return dirtyCount.Get() > 0 }, func() {
 								ui.Row().Style(recentDirtyPill).Children(func() {
@@ -133,7 +133,7 @@ func (a *App) welcomeView() {
 					}, func() {
 						ui.Column().Style(recentEmptyBox).Children(func() {
 							ui.Row().Style(
-								s.Width(56), s.Height(56), s.Radius(16), s.Background(colAccentDim),
+								s.Width(56), s.Height(56), s.Radius(radiusXL), s.Background(colAccentDim),
 								s.Align(s.Center), s.Justify(s.Center),
 							).Children(func() {
 								ui.Icon(iconFolder).Style(s.Width(26), s.Height(26), s.TextColor(s.Palette.Accent))
@@ -143,10 +143,10 @@ func (a *App) welcomeView() {
 									return "没有匹配的仓库"
 								}
 								return "还没有最近打开的仓库"
-							}).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text))
+							}).Style(s.FontSize(fontSizeLG), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text))
 							ui.Show(func() bool { return strings.TrimSpace(search.Get()) == "" }, func() {
 								ui.Text("打开一个本地仓库，或从远程克隆一个").
-									Style(s.FontSize(12), s.TextColor(colMuted), s.Margin(0, 0, 4, 0))
+									Style(s.FontSize(fontSizeSM), s.TextColor(colMuted), s.Margin(0, 0, 4, 0))
 								ui.Row().Style(primaryBtnStyle).Label("打开本地仓库").
 									OnClick(func() { a.openRepositoryFlow() }).Children(func() {
 									ui.Icon(iconFolder).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.AccentText))
@@ -183,10 +183,10 @@ func welcomeRecentStatus(path string, stat map[string]modelsRecentStatus) (statu
 
 // primaryBtnStyle 是参考项目 NButton type="primary" 的等价样式。
 var primaryBtnStyle = s.Of(
-	s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
-	s.Height(36), s.Padding(0, 18), s.Radius(9), s.Cursor(s.CursorPointer),
+	s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceSM),
+	s.Height(36), s.Padding(0, 18), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 	s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
-	s.FontSize(13), btnFontWeight,
+	s.FontSize(fontSizeMD), btnFontWeight,
 	s.Hover(s.Background(s.Palette.AccentHover)),
 	s.Pressed(s.Background(s.Palette.AccentPressed)),
 )
@@ -194,10 +194,10 @@ var primaryBtnStyle = s.Of(
 // toneBlockButton 是参考项目 secondary + block 按钮的等价实现。
 func toneBlockButton[V ui.StringValue](label V, tone buttonTone, icon *ui.SVG) ui.Element {
 	b := ui.Button("").Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
-		s.Width(s.Fill), s.Height(34), s.Padding(0, 11), s.Radius(8),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceSM),
+		s.Width(s.Fill), s.Height(34), s.Padding(0, 11), s.Radius(radiusMD),
 		btnBorder, btnBorderLine(tone.border), s.Background(tone.bg),
-		s.TextColor(tone.text), s.FontSize(12), btnFontWeight,
+		s.TextColor(tone.text), s.FontSize(fontSizeSM), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed)),
 	)
@@ -228,29 +228,26 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 		attrs := []s.Attr{s.Background(s.Palette.Surface), s.BorderColor(colBorderLight)}
 		switch {
 		case missing:
-			attrs = []s.Attr{s.Background(s.LightDark(s.RGBA(148, 163, 184, 0.06), s.RGBA(148, 163, 184, 0.08))),
-				s.BorderColor(s.LightDark(s.RGBA(148, 163, 184, 0.35), s.RGBA(148, 163, 184, 0.35)))}
+			attrs = []s.Attr{s.Background(colMissingBg), s.BorderColor(colMissingBorder)}
 		case dirty && open:
-			attrs = []s.Attr{s.Background(s.LightDark(s.RGBA(245, 158, 11, 0.04), s.RGBA(245, 158, 11, 0.06))),
-				s.BorderColor(s.LightDark(s.RGBA(245, 158, 11, 0.32), s.RGBA(245, 158, 11, 0.32)))}
+			attrs = []s.Attr{s.Background(colDirtyOpenBg), s.BorderColor(colDirtyOpenBorder)}
 		case dirty:
-			attrs = []s.Attr{s.BorderColor(s.LightDark(s.RGBA(245, 158, 11, 0.28), s.RGBA(245, 158, 11, 0.32)))}
+			attrs = []s.Attr{s.BorderColor(colDirtyBorder)}
 		case open:
-			attrs = []s.Attr{s.Background(s.LightDark(s.RGBA(34, 184, 168, 0.04), s.RGBA(45, 212, 191, 0.06))),
-				s.BorderColor(colAccentBorder)}
+			attrs = []s.Attr{s.Background(colOpenBg), s.BorderColor(colAccentBorder)}
 		}
 
 		row := ui.Row().Style(recentRow).Style(attrs...).Children(func() {
 			iconBg := colAccentDim
 			iconColor := s.Palette.Accent
 			if missing {
-				iconBg = s.LightDark(s.RGBA(148, 163, 184, 0.16), s.RGBA(148, 163, 184, 0.16))
+				iconBg = colMissingIconBg
 				iconColor = colMuted
 			}
 			ui.Row().Style(recentIconBox, s.Background(iconBg)).Children(func() {
 				ui.Icon(iconFolder).Style(s.Width(15), s.Height(15), s.TextColor(iconColor))
 			})
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceXS)).Children(func() {
 				ui.Row().Style(recentTitle).Children(func() {
 					ui.Text(name).Style(repoName,
 						s.When(missing, s.TextColor(colMuted), s.Strikethrough(true)),
@@ -258,8 +255,8 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 					if missing {
 						pill("已删除", colDangerText, colDangerBg)
 					} else if dirty {
-						ui.Row().Style(statusTag, s.Background(colWarnBg), s.TextColor(colWarnText)).Children(func() {
-							ui.Box().Style(s.Width(5), s.Height(5), s.Radius(99), s.Background(s.Palette.Warning))
+						ui.Row().Style(statusTag, s.Gap(spaceXS), s.Background(colWarnBg), s.TextColor(colWarnText)).Children(func() {
+							ui.Box().Style(s.Width(5), s.Height(5), s.Radius(radiusPill), s.Background(s.Palette.Warning))
 							ui.Text("有改动")
 						})
 					}
@@ -323,7 +320,7 @@ func (a *App) welcomeSidebar() {
 					ui.Icon(iconFolder).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.AccentText))
 					ui.Text("打开本地仓库")
 				})
-				clone := toneBlockButton("克隆远程仓库", toneClone, iconClone)
+				clone := toneBlockButton("克隆远程仓库", toneSoft, iconClone)
 				clone.OnClick(func() { a.cloneDialogDefaults() })
 			})
 		})
@@ -335,11 +332,11 @@ func (a *App) welcomeSidebar() {
 					label = "main"
 				}
 				return "默认主分支：" + label
-			}, toneBranch, iconBranch)
+			}, toneSoft, iconBranch)
 			branch.OnClick(func() { a.openDefaultMainBranch() })
 			branch.Tooltip("设置本应用与 Git 全局的 init.defaultBranch")
 
-			settings := toneBlockButton("系统设置", tonePush, iconSettings)
+			settings := toneBlockButton("系统设置", toneSoft, iconSettings)
 			settings.OnClick(func() {
 				a.systemSettingsDraft()
 				a.dialogSysSettings.Set(true)

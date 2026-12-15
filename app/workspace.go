@@ -34,7 +34,7 @@ func (a *App) toolbarView(t *Tab) {
 	ui.Row().Style(toolbarStyle).Children(func() {
 		disabled := func() bool { return a.busy.Get() }
 
-		push := toneButton("推送", tonePush, iconPush)
+		push := toneButton("推送", toneAccent, iconPush)
 		push.Disabled(disabled)
 		push.OnClick(func() {
 			if len(t.Remotes.Get()) == 0 {
@@ -44,8 +44,8 @@ func (a *App) toolbarView(t *Tab) {
 			a.openPushDialog(t)
 		})
 
-		// 主操作（推送/拉取）保留功能色，次要操作用中性色，减少同屏强调色数量。
-		fetch := toneButton("获取", toneSoft, iconFetch)
+		// 获取与拉取保留各自的功能色，其余网络与本地操作统一中性色。
+		fetch := toneButton("获取", toneFetch, iconFetch)
 		fetch.Disabled(disabled)
 		fetch.OnClick(func() { a.doFetch(t) })
 
@@ -74,8 +74,8 @@ func (a *App) toolbarView(t *Tab) {
 		logBtn.OnClick(func() { a.openCommitLog(t) })
 
 		ui.Box().Style(toolbarDivider)
-		// 刷新保留功能色，其余工具图标统一中性色。
-		toneIconBtn(toneFetch, iconRefresh, "刷新", func() bool { return t.Loading.Get() },
+		// 工具图标统一中性色，悬停与点击反馈由按钮样式提供。
+		toneIconBtn(toneSoft, iconRefresh, "刷新", func() bool { return t.Loading.Get() },
 			func() { a.refreshActive(true) })
 		toneIconBtn(toneSoft, iconFolder, "打开项目文件夹", nil, func() { a.openInFolder(t) })
 		toneIconBtn(toneSoft, iconKey, "Git 凭据", nil, func() { a.openCredentialDialogForActive() })
@@ -88,7 +88,7 @@ func (a *App) toolbarView(t *Tab) {
 // 16px 下自转会左右上下晃，辐条指示器径向对称，转起来平稳。
 func toneIconBtn(tone buttonTone, icon *ui.SVG, tip string, busy func() bool, fn func()) {
 	b := ui.Row().Style(
-		s.Width(30), s.Height(30), s.Radius(8), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(30), s.Height(30), s.Radius(radiusMD), s.Align(s.Center), s.Justify(s.Center),
 		s.Cursor(s.CursorPointer), btnBorder,
 		s.Background(tone.bg), btnBorderLine(tone.border),
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover)),
@@ -113,8 +113,8 @@ func (a *App) workspaceNotice(t *Tab) {
 		return t.Error.Get() != "" || t.FetchError.Get() != "" || t.SyncError.Get() != ""
 	}, func() {
 		ui.Column().Style(s.Padding(8, 12)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
-				s.Padding(8, 12), s.Radius(9),
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD),
+				s.Padding(8, 12), s.Radius(radiusMD),
 				s.Background(colWarnBg), s.BorderWidth(1), s.BorderColor(colWarnBorder)).Children(func() {
 				ui.Text(func() string {
 					switch {
@@ -125,9 +125,9 @@ func (a *App) workspaceNotice(t *Tab) {
 					default:
 						return "自动同步失败：" + t.SyncError.Get()
 					}
-				}).Style(s.FontSize(12), s.TextColor(colWarnText), s.MaxLines(2))
+				}).Style(s.FontSize(fontSizeSM), s.TextColor(colWarnText), s.MaxLines(2))
 				ui.Spacer()
-				retry := toneMiniButton("重试", toneWarn)
+				retry := toneMiniButton("重试", toneSoft)
 				retry.OnClick(func() { a.retryActive() })
 			})
 		})
@@ -151,9 +151,9 @@ func (a *App) sidebarView(t *Tab) {
 				ui.Spacer()
 				ui.Show(func() bool { return changeCount(t.Status.Get()) > 0 }, func() {
 					ui.Row().Style(
-						s.Height(18), s.Padding(0, 6), s.Radius(6), s.Align(s.Center),
+						s.Height(18), s.Padding(0, 6), s.Radius(radiusSM), s.Align(s.Center),
 						s.Background(colWarnBg), s.TextColor(colWarnText),
-						s.FontSize(11), s.FontWeight(s.Semibold),
+						s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 					).Children(func() {
 						ui.Text(func() string { return fmt.Sprint(changeCount(t.Status.Get())) })
 					})
@@ -177,20 +177,20 @@ func (a *App) sidebarView(t *Tab) {
 			ui.Row().Style(filterInputBox).Children(func() {
 				ui.Icon(iconSearch).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
 				filterInput = ui.TextInput(t.Filter).Placeholder("筛选分支或标签").
-					Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.FontSize(12),
+					Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.FontSize(fontSizeSM),
 						s.BorderWidth(0), s.Background(s.Transparent))
 				// 空框时显示 Ctrl+F 快捷键徽章；有内容时换成清空按钮。
 				ui.Show(func() bool { return t.Filter.Get() == "" }, func() {
 					ui.Row().Style(filterHint).Children(func() {
-						ui.Text("Ctrl F").Style(s.FontSize(10), s.TextColor(colMuted))
+						ui.Text("Ctrl F").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
 					})
 				})
 				ui.Show(func() bool { return t.Filter.Get() != "" }, func() {
 					clear := ui.Row().Style(
-						s.Width(18), s.Height(18), s.Radius(99), s.Align(s.Center), s.Justify(s.Center),
+						s.Width(18), s.Height(18), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
 						s.Cursor(s.CursorPointer), s.Background(colHover), s.NoShrink(true),
 					).Label("清空筛选").Tooltip("清空筛选").Children(func() {
-						ui.Text("×").Style(s.FontSize(13), s.TextColor(colMuted))
+						ui.Text("×").Style(s.FontSize(fontSizeMD), s.TextColor(colMuted))
 					})
 					clear.OnClick(func() { t.Filter.Set("") })
 				})
@@ -200,7 +200,7 @@ func (a *App) sidebarView(t *Tab) {
 		ui.Shortcut(ui.Ctrl, ui.KeyF, func() { filterInput.Focus() })
 
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Padding(6, 8)).Children(func() {
+			ui.Column().Style(s.Gap(spaceXS), s.Padding(6, 8)).Children(func() {
 				a.sideCollapsible("分支", t.ExpandedBranches, func() {
 					ui.For(func() []models.BranchInfo {
 						return filterBranches(t.Branches.Get(), t.Filter.Get(), false)
@@ -232,9 +232,9 @@ func (a *App) sidebarView(t *Tab) {
 func (a *App) sideCollapsible(label string, open *ui.Signal[bool], fn func()) {
 	parts := ui.CollapsibleBase(open)
 	parts.Trigger.Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
-		s.MinHeight(28), s.Padding(0, 8), s.Radius(7),
-		s.Cursor(s.CursorPointer), s.FontSize(13), s.TextColor(colSecondary),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+		s.MinHeight(28), s.Padding(0, 8), s.Radius(radiusSM),
+		s.Cursor(s.CursorPointer), s.FontSize(fontSizeMD), s.TextColor(colSecondary),
 		s.Hover(s.Background(colHover)),
 	).Children(func() {
 		ui.Icon(func() *ui.SVG {
@@ -292,7 +292,7 @@ func (a *App) branchRow(t *Tab, b models.BranchInfo) {
 					}
 					return colMuted
 				}))
-			ui.Text(label).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+			ui.Text(label).Style(s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1))
 			ui.Show(func() bool { return b.Ahead > 0 }, func() {
 				tonePill(fmt.Sprintf("↑%d", b.Ahead), buttonTone{
 					bg: colInfoBg, border: colInfoBg, text: colInfoText, textHover: colInfoText,
@@ -347,10 +347,10 @@ func (a *App) branchRow(t *Tab, b models.BranchInfo) {
 func (a *App) tagRow(t *Tab, tag models.TagInfo) {
 	var cancel func()
 	row := ui.Row().Style(sideRow).Children(func() {
-		ui.Icon(iconTag).Style(s.Width(13), s.Height(13), s.TextColor(s.Hex("#f59e0b")))
-		ui.Text(tag.Name).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+		ui.Icon(iconTag).Style(s.Width(13), s.Height(13), s.TextColor(colRefTag))
+		ui.Text(tag.Name).Style(s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1))
 		ui.Show(func() bool { return len(tag.Remotes) > 0 }, func() {
-			ui.Text("远程").Style(s.FontSize(10), s.Padding(0, 5), s.Radius(6),
+			ui.Text("远程").Style(s.FontSize(fontSizeXS), s.Padding(0, 5), s.Radius(radiusSM),
 				s.Background(colInfoBg), s.TextColor(colInfoText))
 		})
 	})
@@ -468,12 +468,12 @@ func (a *App) statusView(t *Tab) {
 		files.Children(func() {
 			a.fileSection(t, "已暂存", staged,
 				func() bool { return len(staged()) > 0 || bothEmpty() },
-				"暂无已暂存文件", "全部取消", "取消暂存", toneWarn, toneWarn,
+				"暂无已暂存文件", "全部取消", "取消暂存", toneSoft, toneSoft,
 				func(bool) { a.unstageSelectedOrAll(t, true) }, func(bool) { a.unstageSelectedOrAll(t, false) })
 
 			a.fileSection(t, "待暂存", unstaged,
 				func() bool { return len(unstaged()) > 0 || bothEmpty() },
-				"工作区干净", "全部暂存", "暂存选中", toneSoft, toneStage,
+				"工作区干净", "全部暂存", "暂存选中", toneSoft, toneSoft,
 				func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
 
 			ui.Show(func() bool { return len(t.Status.Get().Conflicts) > 0 }, func() {
@@ -484,7 +484,7 @@ func (a *App) statusView(t *Tab) {
 					}
 					return out
 				}, func() bool { return true },
-					"", "全部暂存", "暂存选中", toneSoft, toneStage,
+					"", "全部暂存", "暂存选中", toneSoft, toneSoft,
 					func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
 			})
 		})
@@ -504,7 +504,7 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, gro
 			return s.Of(s.Height(160), s.NoShrink(true))
 		}),
 		s.Width(s.Fill),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colHairline),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
 	).Children(func() {
 		ui.Row().Style(panelHeader).Children(func() {
 			ui.Text(title).Style(panelTitle,
@@ -521,10 +521,10 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, gro
 			if title == "已暂存" || title == "待暂存" {
 				// 徽章用 Row 容器居中子元素：Align/Justify 是容器属性，直接设在 Text 上对字形无效。
 				ui.Row().Style(
-					s.Width(15), s.Height(15), s.Radius(99), s.Align(s.Center), s.Justify(s.Center),
+					s.Width(15), s.Height(15), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
 					s.Background(colHover), s.Cursor(s.CursorPointer),
 				).Tooltip("文件状态：M 修改 · A 新增 · D 删除 · R 重命名 · C 复制 · ? 未跟踪 · ! 冲突").Children(func() {
-					ui.Text("?").Style(s.FontSize(10), s.FontWeight(s.Semibold), s.TextColor(colMuted))
+					ui.Text("?").Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colMuted))
 				})
 			}
 			ui.Spacer()
@@ -547,7 +547,7 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, gro
 		})
 		if title == "冲突" {
 			ui.Text("双击打开编辑器；解决冲突后必须暂存，再提交完成合并").
-				Style(s.FontSize(11), s.TextColor(colSecondary), s.Padding(0, 12, 6, 12),
+				Style(s.FontSize(fontSizeXS), s.TextColor(colSecondary), s.Padding(0, 12, 6, 12),
 					s.Background(colSidebar))
 		}
 		ui.Show(func() bool { return len(list()) == 0 }, func() {
@@ -563,16 +563,16 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, gro
 			}
 			ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
 				s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center),
-				s.Gap(9), s.Padding(16, 12)).Children(func() {
+				s.Gap(spaceSM), s.Padding(16, 12)).Children(func() {
 				ui.Row().Style(
-					s.Width(44), s.Height(44), s.Radius(13),
+					s.Width(44), s.Height(44), s.Radius(radiusXL),
 					s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center),
 				).Children(func() {
 					ui.Icon(badgeIcon).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
 				})
-				ui.Text(empty).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+				ui.Text(empty).Style(s.FontSize(fontSizeMD), s.FontWeight(s.Medium), s.TextColor(colSecondary))
 				if hint != "" {
-					ui.Text(hint).Style(s.FontSize(11), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+					ui.Text(hint).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
 				}
 			})
 		}, func() {
@@ -619,16 +619,16 @@ func (a *App) fileRow(t *Tab, r fileChangeRow) {
 			})
 		})
 		ui.Show(func() bool { return r.File.PartiallyStaged }, func() {
-			ui.Text("部分暂存").Style(s.FontSize(10), s.TextColor(colWarnText))
+			ui.Text("部分暂存").Style(s.FontSize(fontSizeXS), s.TextColor(colWarnText))
 		})
 		if r.File.Status == "conflict" {
 			b := toneGhostButton("编辑", toneSoft)
 			b.OnClick(func() { a.openFileInEditor(t, r.File.Path) })
 		} else if r.Staged {
-			b := toneGhostButton("取消暂存", toneWarn)
+			b := toneGhostButton("取消暂存", toneSoft)
 			b.OnClick(func() { a.unstageFiles(t, []string{r.File.Path}, false) })
 		} else {
-			b := toneGhostButton("暂存", toneStage)
+			b := toneGhostButton("暂存", toneSoft)
 			b.OnClick(func() { a.stageFiles(t, []string{r.File.Path}, false) })
 		}
 	})
@@ -662,13 +662,13 @@ func (a *App) fileRow(t *Tab, r fileChangeRow) {
 func fileStatusColor(status string) s.Color {
 	switch status {
 	case "modified":
-		return s.LightDark(s.Hex("#d97706"), s.Hex("#fbbf24"))
+		return colStatusModified
 	case "added", "untracked":
-		return s.LightDark(s.Hex("#059669"), s.Hex("#4ade80"))
+		return colStatusAdded
 	case "deleted", "conflict":
-		return s.LightDark(s.Hex("#dc2626"), s.Hex("#f87171"))
+		return colStatusDeleted
 	case "renamed", "copied":
-		return s.LightDark(s.Hex("#2563eb"), s.Hex("#60a5fa"))
+		return colStatusRenamed
 	default:
 		return colSecondary
 	}
@@ -677,7 +677,7 @@ func fileStatusColor(status string) s.Color {
 func (a *App) commitPanel(t *Tab) {
 	ui.Column().Style(commitPanelStyle).Children(func() {
 		ui.Row().Style(commitHeader).Children(func() {
-			ui.Text("提交信息").Style(s.FontSize(13), s.FontWeight(s.Semibold))
+			ui.Text("提交信息").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
 			ui.Show(func() bool { return t.Repo.Get().IsMerging }, func() {
 				ui.Text("合并中").Style(statusTag, s.Background(colWarnBg), s.TextColor(colWarnText))
 			})
@@ -686,11 +686,11 @@ func (a *App) commitPanel(t *Tab) {
 					Style(statusTag, s.Background(colDangerBg), s.TextColor(colDangerText))
 			})
 			ui.Spacer()
-			ui.Text("Ctrl + Enter").Style(s.FontSize(11), s.TextColor(colMuted))
+			ui.Text("Ctrl + Enter").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
 		})
 		ui.TextArea(t.Draft).Placeholder("描述本次更改...").
-			Style(s.Grow(1), s.Width(s.Fill), s.FontSize(12), s.Padding(8, 10),
-				s.Radius(8), s.BorderWidth(1), s.BorderColor(colFieldBorder),
+			Style(s.Grow(1), s.Width(s.Fill), s.FontSize(fontSizeSM), s.Padding(8, 10),
+				s.Radius(radiusMD), s.BorderWidth(1), s.BorderColor(colFieldBorder),
 				s.Background(s.Palette.Surface), s.PlaceholderColor(colMuted),
 				s.Focused(s.BorderColor(colAccentBorder))).Disabled(func() bool {
 			// 这里必须用 Get 订阅状态：用 Peek 不会建立绑定，状态异步到达后
@@ -699,12 +699,12 @@ func (a *App) commitPanel(t *Tab) {
 			return len(st.Conflicts) > 0 || stagedChangeCount(st) == 0
 		})
 		ui.Row().Style(commitFooter).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center)).Children(func() {
-				ui.Text("已暂存").Style(s.FontSize(12), s.TextColor(colSecondary))
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(spaceXS), s.Align(s.Center)).Children(func() {
+				ui.Text("已暂存").Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
 				ui.Text(func() string {
 					return fmt.Sprint(stagedChangeCount(t.Status.Get()))
-				}).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
-				ui.Text("个文件").Style(s.FontSize(12), s.TextColor(colSecondary))
+				}).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
+				ui.Text("个文件").Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
 				ui.Show(func() bool {
 					n := 0
 					for _, f := range t.Status.Get().Unstaged {
@@ -722,13 +722,20 @@ func (a *App) commitPanel(t *Tab) {
 							}
 						}
 						return fmt.Sprintf("，%d 个部分暂存", n)
-					}).Style(s.FontSize(12), s.TextColor(colSecondary))
+					}).Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
 				})
 			})
 			ui.Spacer()
-			ui.PrimaryButton("提交").Style(
-				s.Height(30), s.MinWidth(64), s.Radius(8), s.FontSize(12), btnFontWeight,
-			).Disabled(func() bool { return !canCommit(t) }).OnClick(func() { a.commitActive(false) })
+			commitBtn := ui.PrimaryButton("").Style(
+				s.Height(30), s.MinWidth(64), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight,
+			)
+			commitBtn.Disabled(func() bool { return !canCommit(t) })
+			commitBtn.OnClick(func() { a.commitActive(false) })
+			commitBtn.Label("提交")
+			commitBtn.Children(func() {
+				ui.Icon(iconCheck).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.AccentText))
+				ui.Text("提交")
+			})
 
 			hasRemote := func() bool {
 				for _, r := range t.Remotes.Get() {
@@ -739,15 +746,14 @@ func (a *App) commitPanel(t *Tab) {
 				return false
 			}
 			ui.Show(hasRemote, func() {
-				btn := ui.Button("提交并推送").Style(
-					s.Height(30), s.MinWidth(96), s.Radius(8), s.FontSize(12), btnFontWeight,
-					s.BorderWidth(0), s.TextColor(white),
-					s.Background(s.LightDark(s.Hex("#2563eb"), s.Hex("#2563eb"))),
-					s.Hover(s.Background(s.Hex("#1d4ed8"))),
-					s.Pressed(s.Background(s.Hex("#1e40af"))),
-				)
+				btn := ui.Button("").Style(toneButtonStyle(toneAccent), s.MinWidth(96))
 				btn.Disabled(func() bool { return !canCommit(t) })
 				btn.OnClick(func() { a.commitActive(true) })
+				btn.Label("提交并推送")
+				btn.Children(func() {
+					ui.Icon(iconPush).Style(s.Width(14), s.Height(14), s.TextColor(toneAccent.text))
+					ui.Text("提交并推送")
+				})
 			})
 		})
 	})

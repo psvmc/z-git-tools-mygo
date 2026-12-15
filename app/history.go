@@ -132,9 +132,9 @@ func refColour(ref, current string) s.Color {
 		return s.Palette.Success
 	}
 	if isRemoteRef(ref) {
-		return s.Hex("#3b82f6")
+		return colRefRemote
 	}
-	return s.Hex("#f59e0b")
+	return colRefTag
 }
 
 func commitMessageFirstLine(msg string) string {
@@ -185,16 +185,16 @@ func (a *App) historyView(t *Tab) {
 				ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
 					ui.Column().Style(historyEmptyBox).Children(func() {
 						ui.Row().Style(
-							s.Width(48), s.Height(48), s.Radius(14), s.Background(colAccentDim),
+							s.Width(48), s.Height(48), s.Radius(radiusXL), s.Background(colAccentDim),
 							s.Align(s.Center), s.Justify(s.Center),
 						).Children(func() {
 							ui.Icon(iconHistory).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent))
 						})
 						ui.Show(func() bool { return t.Loading.Get() }, func() {
 							ui.Spinner()
-							ui.Text("加载历史记录...").Style(s.FontSize(13), s.TextColor(colMuted))
+							ui.Text("加载历史记录...").Style(s.FontSize(fontSizeMD), s.TextColor(colMuted))
 						}, func() {
-							ui.Text("暂无提交记录").Style(s.FontSize(13), s.TextColor(colMuted))
+							ui.Text("暂无提交记录").Style(s.FontSize(fontSizeMD), s.TextColor(colMuted))
 						})
 					})
 				})
@@ -209,7 +209,7 @@ func (a *App) historyView(t *Tab) {
 			return !t.LogMore.Get() && len(t.Commits.Get()) > commitPageSize && !t.Loading.Get()
 		}, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Justify(s.Center), s.Padding(10, 0, 4, 0)).Children(func() {
-				ui.Text("已加载全部提交").Style(s.FontSize(12), s.TextColor(colMuted))
+				ui.Text("已加载全部提交").Style(s.FontSize(fontSizeSM), s.TextColor(colMuted))
 			})
 		})
 	})
@@ -319,7 +319,7 @@ func (a *App) historyRow(t *Tab, c models.CommitInfo, gr *graphRenderState, grap
 			return s.Transparent
 		}),
 	).Children(func() {
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Grow(1),
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.MinWidth(0), s.Grow(1),
 			s.Padding(0, 12, 0, 8)).Children(func() {
 			if refs.primaryLabel != "" {
 				c := refColour(refs.primaryRef, current)
@@ -331,13 +331,13 @@ func (a *App) historyRow(t *Tab, c models.CommitInfo, gr *graphRenderState, grap
 					s.Background(c.Alpha(0.14)), s.TextColor(c), s.BorderColor(c.Alpha(0.32))).
 					Tooltip(strings.Join(append([]string{refs.primaryLabel}, refs.others...), "\n"))
 			}
-			ui.Text(commitMessageFirstLine(c.Message)).Style(s.FontSize(13), s.SingleLine(true), s.MaxLines(1))
+			ui.Text(commitMessageFirstLine(c.Message)).Style(s.FontSize(fontSizeMD), s.SingleLine(true), s.MaxLines(1))
 		})
-		ui.Text(shortDate(c.Date)).Style(s.Width(130), s.FontSize(12), s.TextColor(colSecondary))
+		ui.Text(shortDate(c.Date)).Style(s.Width(130), s.FontSize(fontSizeSM), s.TextColor(colSecondary))
 		ui.Row().Style(s.Width(120), s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(authorPill, s.Background(func() s.Color { return pal.Get()[0] })).Children(func() {
 				ui.Text(c.Author).Style(
-					s.FontSize(11), s.FontWeight(s.Medium), s.SingleLine(true),
+					s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.SingleLine(true),
 					s.TextColor(func() s.Color { return pal.Get()[2] }),
 				).Tooltip(c.Author + " <" + c.Email + ">")
 			})
