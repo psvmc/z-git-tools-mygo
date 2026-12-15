@@ -75,6 +75,12 @@ func (a *App) restoreSession() {
 		a.setActive(welcomeTabID)
 		return
 	}
+	a.restoringSession = true
+	// 恢复全部结束后再写回一次：同时丢掉已不存在的标签，并保留原激活项。
+	defer func() {
+		a.restoringSession = false
+		a.persistTabs()
+	}()
 	paths, active := a.store.GetOpenTabs()
 	for _, p := range paths {
 		// 恢复会话时静默跳过超出上限的标签，不弹出替换询问。

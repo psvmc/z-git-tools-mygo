@@ -47,6 +47,8 @@ var (
 	// 侧边栏分组折叠标题的箭头：展开向下、折叠向右。
 	iconChevronDown  = svgIcon(`<path d="m6 9 6 6 6-6"/>`)
 	iconChevronRight = svgIcon(`<path d="m9 6 6 6-6 6"/>`)
+	// 顶部标签关闭按钮：用 SVG 绘制 X，线条与按钮居中更可控。
+	iconTabClose = svgIcon(`<path d="M6 6l12 12M18 6 6 18"/>`)
 
 	// 自绘标题栏的窗口控件图标。
 	iconWinMin     = winIcon(`<path d="M5 12h14"/>`)
@@ -208,7 +210,7 @@ func (a *App) tabBar() {
 						ui.Box().Style(dirtyDot).Tooltip("有待提交或与远程不一致")
 					})
 					ui.Row().Style(tabClose).Label("关闭标签").OnClick(func() { a.closeTab(t.ID) }).Children(func() {
-						ui.Text("×").Style(s.FontSize(fontSizeMD), s.TextColor(colMuted))
+						ui.Icon(iconTabClose).Style(s.Width(10), s.Height(10))
 					})
 				})
 				chip.OnClick(func() { a.setActive(t.ID) })

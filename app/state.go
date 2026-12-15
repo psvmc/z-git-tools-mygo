@@ -147,6 +147,9 @@ type App struct {
 	winMaximized *ui.Signal[bool]
 	ctx          *ui.Context
 	store        *config.Store
+	// restoringSession 在启动恢复标签期间为 true，避免中途把未恢复完的
+	// 标签列表和激活项写回配置。
+	restoringSession bool
 
 	tabs       *ui.Signal[[]*Tab]
 	activeID   *ui.Signal[string]
@@ -364,9 +367,13 @@ func (a *App) setActive(id string) {
 		if prev != welcomeTabID && a.win != nil {
 			a.refreshRecentStatus(false)
 		}
-		return
+	} else {
+		a.activeTab.Set(a.findTab(id))
 	}
-	a.activeTab.Set(a.findTab(id))
+	// 切到主页也保存（active 会存成空串），这样下次打开才与当前激活项一致。
+	if prev != id {
+		a.persistTabs()
+	}
 }
 
 func (a *App) tabList() []*Tab { return a.tabs.Peek() }
@@ -422,7 +429,7 @@ func (a *App) closeTab(id string) {
 }
 
 func (a *App) persistTabs() {
-	if a.store == nil {
+	if a.store == nil || a.restoringSession {
 		return
 	}
 	var paths []string

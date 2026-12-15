@@ -326,7 +326,7 @@ var (
 	tabClose = s.Of(
 		s.Width(20), s.Height(20), s.Radius(radiusXS), s.Align(s.Center), s.Justify(s.Center),
 		s.TextColor(colMuted), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(s.RGBA(15, 23, 42, 0.08)), s.TextColor(s.Palette.Text)),
+		s.Hover(s.Background(s.RGBA(15, 23, 42, 0.08)), s.TextColor(s.Palette.Danger)),
 	)
 	dirtyDot   = s.Of(s.Width(6), s.Height(6), s.Radius(radiusPill), s.Background(s.Palette.Warning))
 	tabActions = s.Of(
