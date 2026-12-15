@@ -184,7 +184,7 @@ func (a *App) tabBar() {
 	ui.Row().Style(tabBarStyle).Children(func() {
 		ui.Row().Style(tabNav).Children(func() {
 			homeActive := func() bool { return a.activeID.Get() == welcomeTabID }
-			home := ui.Row().Style(tabChip, s.MinWidth(84), s.Padding(0, 14)).Checked(homeActive).Children(func() {
+			home := ui.Row().Style(homeTabChip, s.MinWidth(84), s.Padding(0, 14)).Checked(homeActive).Children(func() {
 				ui.Icon(iconHome).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
 					if homeActive() {
 						return s.Palette.Accent

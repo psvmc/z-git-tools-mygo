@@ -327,9 +327,12 @@ func (a *App) historyRow(t *Tab, c models.CommitInfo, gr *graphRenderState, grap
 				if len(refs.others) > 0 {
 					label += fmt.Sprintf(" +%d", len(refs.others))
 				}
-				ui.Text(label).Style(refTagStyle,
+				ui.Row().Style(refTagStyle,
 					s.Background(c.Alpha(0.14)), s.TextColor(c), s.BorderColor(c.Alpha(0.32))).
-					Tooltip(strings.Join(append([]string{refs.primaryLabel}, refs.others...), "\n"))
+					Tooltip(strings.Join(append([]string{refs.primaryLabel}, refs.others...), "\n")).
+					Children(func() {
+						ui.Text(label).Style(s.SingleLine(true))
+					})
 			}
 			ui.Text(commitMessageFirstLine(c.Message)).Style(s.FontSize(fontSizeMD), s.SingleLine(true), s.MaxLines(1))
 		})

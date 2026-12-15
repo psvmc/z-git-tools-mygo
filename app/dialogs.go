@@ -47,13 +47,13 @@ func dialogButtonsLeading(leading func(), cancel func(), okLabel string, ok func
 			ui.Spacer()
 		}
 		ui.Button("取消").Style(
-			s.Height(30), s.Padding(0, 14), s.Radius(radiusMD),
+			s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 			btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
 			s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
 			s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			s.Pressed(s.Background(toneSoft.bgPressed)),
 		).OnClick(cancel)
-		btn := ui.PrimaryButton(okLabel).Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight)
+		btn := ui.PrimaryButton(okLabel).Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight, s.Cursor(s.CursorPointer))
 		if disabled != nil {
 			btn.Disabled(disabled)
 		}
@@ -101,7 +101,7 @@ func (a *App) cloneDialog() {
 		formRow("目标目录", func() {
 			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
 				ui.TextInput(a.cloneParent).Style(s.Grow(1))
-				ui.Button("浏览…").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() {
+				ui.Button("浏览…").Style(plainButtonStyle).OnClick(func() {
 					a.pickDirectory("选择克隆目标目录", func(path string) { a.cloneParent.Set(path) })
 				})
 			})
@@ -138,17 +138,17 @@ func (a *App) pushDialog() {
 			names := remoteNames(t.Remotes.Peek())
 			formRow("远程", func() {
 				ui.Row().Style(dialogRow).Children(func() {
-					ui.Select(a.pushRemote, names).Style(s.Width(220))
+					ui.Select(a.pushRemote, names).Style(s.Width(220), s.Cursor(s.CursorPointer))
 					ui.Text(func() string { return a.pushRemote.Get() }).Style(smallText)
 				})
 			})
 			ui.Row().Style(dialogRow).Children(func() {
-				ui.Button("全选").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() {
+				ui.Button("全选").Style(plainButtonStyle).OnClick(func() {
 					for _, r := range a.pushRows {
 						r.selected.Set(true)
 					}
 				})
-				ui.Button("全不选").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() {
+				ui.Button("全不选").Style(plainButtonStyle).OnClick(func() {
 					for _, r := range a.pushRows {
 						r.selected.Set(false)
 					}
@@ -174,14 +174,14 @@ func (a *App) pushDialog() {
 							})
 							ui.Text(r.local).Style(s.Width(200), s.FontSize(fontSizeSM), s.SingleLine(true))
 							ui.TextInput(r.remote).Style(s.Width(220), s.FontSize(fontSizeSM))
-							ui.Checkbox(r.track, "")
+							ui.Checkbox(r.track, "").Style(s.Cursor(s.CursorPointer))
 						})
 					})
 				})
 			})
 			ui.Row().Style(dialogRow).Children(func() {
-				ui.Checkbox(a.pushTags, "推送所有标签")
-				ui.Checkbox(a.pushForce, "强制推送")
+				ui.Checkbox(a.pushTags, "推送所有标签").Style(s.Cursor(s.CursorPointer))
+				ui.Checkbox(a.pushForce, "强制推送").Style(s.Cursor(s.CursorPointer))
 				ui.Text("强制推送使用 --force-with-lease").Style(smallText)
 			})
 		} else {
@@ -320,8 +320,8 @@ func (a *App) systemSettingsDialog() {
 		ui.Text("系统设置").Style(dlgTitle)
 		dialogSection("主题", "", func() {
 			ui.RadioGroup(func() {
-				ui.Radio(a.sysTheme, "light", "亮色")
-				ui.Radio(a.sysTheme, "dark", "暗色")
+				ui.Radio(a.sysTheme, "light", "亮色").Style(s.Cursor(s.CursorPointer))
+				ui.Radio(a.sysTheme, "dark", "暗色").Style(s.Cursor(s.CursorPointer))
 			}).Style(s.Direction(s.Horizontal), s.Gap(spaceLG))
 		})
 		dialogSection("自动刷新间隔", "定时刷新所有已打开仓库标签本地状态的间隔（秒），最小 3 秒。", func() {
@@ -334,7 +334,7 @@ func (a *App) systemSettingsDialog() {
 			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
 				ui.TextInput(a.sysEditor).Placeholder("例如 C:\\Program Files\\...\\Code.exe").Style(s.Grow(1))
 				ui.Button("浏览").Style(
-					s.Height(30), s.Padding(0, 14), s.Radius(radiusMD),
+					s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 					btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
 					s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
 					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
@@ -344,7 +344,7 @@ func (a *App) systemSettingsDialog() {
 		dialogSection("软件更新", "当前版本 v"+Version+"。检查 GitHub Releases 是否有新版本，下载完成后应用会自动重启。", func() {
 			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
 				ui.Button("检查更新").Style(
-					s.Height(30), s.Padding(0, 14), s.Radius(radiusMD),
+					s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 					btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
 					s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
 					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
@@ -422,7 +422,7 @@ func (a *App) commitLogDialog() {
 						for _, au := range authors {
 							opts = append(opts, au.Name+"|"+au.Email)
 						}
-						ui.SelectNamed(a.logAuthor, opts, authorNameOf).Style(s.Width(240)).OnChange(func() {
+						ui.SelectNamed(a.logAuthor, opts, authorNameOf).Style(s.Width(240), s.Cursor(s.CursorPointer)).OnChange(func() {
 							if a.dialogCommitLog.Peek() {
 								a.viewCommitLog(t)
 							}
@@ -462,12 +462,12 @@ func (a *App) commitLogDialog() {
 				return "共 " + fmt.Sprint(len(strings.Split(strings.TrimSpace(a.logText.Get()), "\n"))) + " 行"
 			}).Style(smallText)
 			ui.Spacer()
-			ui.Button("查看").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() {
+			ui.Button("查看").Style(plainButtonStyle).OnClick(func() {
 				if t != nil {
 					a.viewCommitLog(t)
 				}
 			})
-			ui.PrimaryButton("关闭").Style(btnFontWeight).OnClick(func() { a.dialogCommitLog.Set(false) })
+			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.dialogCommitLog.Set(false) })
 		})
 	})
 }
@@ -484,7 +484,7 @@ func (a *App) diffDialog() {
 		ui.Row().Style(dialogRow).Children(func() {
 			ui.Text(req.Title).Style(dlgTitle, s.MaxLines(1))
 			ui.Spacer()
-			ui.Button("复制差异").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() { a.copyText(req.Content) })
+			ui.Button("复制差异").Style(plainButtonStyle).OnClick(func() { a.copyText(req.Content) })
 		})
 		ui.Text(func() string {
 			if req.Staged {
@@ -567,9 +567,9 @@ func (a *App) commitDetailDialog() {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
 		}
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Button("复制哈希").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() { a.copyText(d.Hash) })
+			ui.Button("复制哈希").Style(plainButtonStyle).OnClick(func() { a.copyText(d.Hash) })
 			ui.Spacer()
-			ui.PrimaryButton("关闭").Style(btnFontWeight).OnClick(func() { a.dialogCommitDetail.Set(nil) })
+			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.dialogCommitDetail.Set(nil) })
 		})
 	})
 }
@@ -651,7 +651,8 @@ func (a *App) tagDialogs() {
 		ui.Text("删除标签「" + a.deleteTagName.Peek() + "」").Style(dlgTitle)
 		ui.Text("确定删除本地标签？").Style(mutedText)
 		ui.Show(func() bool { return len(a.deleteTagRemotes.Get()) > 0 }, func() {
-			ui.Checkbox(a.deleteTagRemote, "同步删除远端标签（"+strings.Join(a.deleteTagRemotes.Get(), ", ")+"）")
+			ui.Checkbox(a.deleteTagRemote, "同步删除远端标签（"+strings.Join(a.deleteTagRemotes.Get(), ", ")+"）").
+				Style(s.Cursor(s.CursorPointer))
 		})
 		dialogButtons(func() { a.dialogDeleteTag.Set(false) }, "删除", func() {
 			if t := a.active(); t != nil {
@@ -723,14 +724,14 @@ func (a *App) discardDialog() {
 				})
 			})
 			ui.Row().Style(dialogRow).Children(func() {
-				ui.Button("全选当前列表").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() {
+				ui.Button("全选当前列表").Style(plainButtonStyle).OnClick(func() {
 					sel := map[string]bool{}
 					for _, f := range candidates() {
 						sel[f.Path] = true
 					}
 					a.discardSelected.Set(sel)
 				})
-				ui.Button("清空选择").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() { a.discardSelected.Set(map[string]bool{}) })
+				ui.Button("清空选择").Style(plainButtonStyle).OnClick(func() { a.discardSelected.Set(map[string]bool{}) })
 				ui.Spacer()
 				ui.Text(func() string { return fmt.Sprintf("已选 %d 个文件", selectedCount.Get()) }).Style(smallText)
 			})
@@ -842,7 +843,7 @@ func (a *App) tabOrderDialog() {
 		ui.Row().Style(dlgFooter).Children(func() {
 			ui.Text("顺序会随会话保存。").Style(smallText)
 			ui.Spacer()
-			ui.PrimaryButton("完成").Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight).
+			ui.PrimaryButton("完成").Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight, s.Cursor(s.CursorPointer)).
 				OnClick(func() { a.dialogTabOrder.Set(false) })
 		})
 	})
@@ -888,7 +889,7 @@ func (a *App) credentialDialog() {
 		ui.Text("凭据将通过 git credential approve 保存").Style(smallText)
 		// 与远程仓库设置一致：辅助操作放页脚左侧，取消/保存固定在弹窗最底部右侧。
 		dialogButtonsLeading(func() {
-			ui.Button("打开系统凭据管理器").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() { a.openCredentialManager() })
+			ui.Button("打开系统凭据管理器").Style(plainButtonStyle).OnClick(func() { a.openCredentialManager() })
 		}, func() { a.dialogCredential.Set(false) }, "保存并重试", save, func() bool {
 			return strings.TrimSpace(a.credUser.Get()) == "" || a.credPass.Get() == ""
 		})
@@ -915,7 +916,7 @@ func (a *App) batchResultDialog() {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
 		}
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.PrimaryButton("知道了").Style(btnFontWeight).OnClick(func() { a.closeBatchResult("") })
+			ui.PrimaryButton("知道了").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.closeBatchResult("") })
 		})
 	})
 }
@@ -931,6 +932,7 @@ func (a *App) batchSection(title string, list []batchFailure, clickable bool) {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(spaceSM), s.Padding(2, 8)).Children(func() {
 			name := ui.Text(f.Repo).Style(s.Width(120), s.SingleLine(true), s.FontSize(fontSizeSM), s.FontWeight(s.Semibold))
 			if clickable {
+				name.Style(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(s.Palette.Accent)))
 				name.OnClick(func() { a.closeBatchResult(f.Repo) })
 			}
 			ui.Text(f.Message).Style(s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted), s.MaxLines(3), s.Grow(1))
@@ -957,8 +959,8 @@ func (a *App) largeFilesDialog() {
 			})
 		}
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Button("取消").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() { a.dialogLargeFiles.Set(false); a.largeFileConfirm = nil })
-			ui.PrimaryButton("仍然继续").Style(btnFontWeight).OnClick(func() {
+			ui.Button("取消").Style(plainButtonStyle).OnClick(func() { a.dialogLargeFiles.Set(false); a.largeFileConfirm = nil })
+			ui.PrimaryButton("仍然继续").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() {
 				fn := a.largeFileConfirm
 				a.dialogLargeFiles.Set(false)
 				a.largeFileConfirm = nil
@@ -982,9 +984,9 @@ func (a *App) errorDialog() {
 				Style(s.Font("monospace"), s.FontSize(fontSizeSM))
 		})
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Button("复制错误").Style(btnFontWeight, btnBorder, btnPlainBorder).OnClick(func() { a.copyText(a.errorText.Peek()) })
+			ui.Button("复制错误").Style(plainButtonStyle).OnClick(func() { a.copyText(a.errorText.Peek()) })
 			ui.Spacer()
-			ui.PrimaryButton("关闭").Style(btnFontWeight).OnClick(func() { a.dialogError.Set(false) })
+			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.dialogError.Set(false) })
 		})
 	})
 }
@@ -1190,19 +1192,19 @@ func (a *App) updateDialog() {
 		ui.Text("是否立即下载并安装更新？安装完成后应用将自动重启。").Style(smallText)
 		ui.Row().Style(dlgFooter).Children(func() {
 			ui.Button("跳过该版本").Style(
-				s.Height(30), s.Padding(0, 14), s.Radius(radiusMD),
+				s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 				btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
 				s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
 				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			).OnClick(func() { a.skipUpdate() })
 			ui.Spacer()
 			ui.Button("稍后").Style(
-				s.Height(30), s.Padding(0, 14), s.Radius(radiusMD),
+				s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 				btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
 				s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
 				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			).OnClick(func() { a.dialogUpdate.Set(false) })
-			ui.PrimaryButton("立即更新").Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight).
+			ui.PrimaryButton("立即更新").Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight, s.Cursor(s.CursorPointer)).
 				OnClick(func() { a.installUpdate() })
 		})
 	})

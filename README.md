@@ -1,6 +1,6 @@
 # ZGit (z-git-tools-mygo)
 
-基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.9.7`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
+基于 **Go + [mygo](https://github.com/egoist/mygo) 原生 UI** 的桌面 Git 管理工具，是 [z-git-tools-wails](https://gitee.com/psvmc/z-git-tools-wails) 的 mygo 重写版，功能与界面保持一致，当前版本 `1.9.8`。界面参考 SourceTree，侧重轻量高效：提交时直接填写提交信息即可完成提交，不强制浏览代码 diff。
 
 原生 UI 意味着不依赖 WebView2 / WebKit、也不需要 Node.js 与前端构建，单个 Go 程序即可运行。
 

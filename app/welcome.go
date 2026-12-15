@@ -17,11 +17,11 @@ var (
 	welcomeBtnCol   = s.Of(s.Direction(s.Vertical), s.Gap(spaceMD))
 	welcomeFooter   = s.Of(s.Direction(s.Vertical), s.Gap(spaceSM), s.Margin(20, 0, 0, 0))
 	recentCountPill = s.Of(
-		s.Height(20), s.Padding(0, 6), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
+		s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(colAccentDim), s.TextColor(s.Palette.Accent), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 	)
 	recentDirtyPill = s.Of(
-		s.Height(16), s.Padding(0, 5), s.Radius(radiusMD), s.Align(s.Center), s.Justify(s.Center),
+		s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(colWarnBg), s.TextColor(colWarnText), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 	)
 	recentSearch = s.Of(s.Width(200), s.Height(30), s.Radius(radiusMD), s.FontSize(fontSizeSM))
@@ -82,7 +82,7 @@ func (a *App) welcomeView() {
 	dirtyCount := ui.NewMemo(func() int {
 		stat := statByPath.Get()
 		n := 0
-		for _, p := range shown.Get() {
+		for _, p := range a.recent.Get() {
 			if stat[p].Dirty && !stat[p].Missing {
 				n++
 			}
@@ -99,8 +99,11 @@ func (a *App) welcomeView() {
 					ui.Icon(iconHistory).Style(s.Width(15), s.Height(15), s.TextColor(colMuted))
 					ui.Text("最近打开").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
 					ui.Show(func() bool { return len(a.recent.Get()) > 0 }, func() {
-						ui.Row().Style(recentCountPill).Children(func() {
+						ui.Row().Style(recentCountPill).Tooltip("最近打开总数").Children(func() {
 							ui.Text(func() string { return fmt.Sprint(len(a.recent.Get())) })
+						})
+						ui.Row().Style(recentDirtyPill).Tooltip("有本地改动的数量").Children(func() {
+							ui.Text(func() string { return fmt.Sprint(dirtyCount.Get()) })
 						})
 					})
 				})
@@ -109,13 +112,6 @@ func (a *App) welcomeView() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
 						ui.TextInput(search).Placeholder("搜索仓库...").Style(recentSearch)
 						btn := toneButtonBusy("刷新", toneSoft, iconRefresh, func() bool { return a.recentBusy.Get() })
-						btn.Children(func() {
-							ui.Show(func() bool { return dirtyCount.Get() > 0 }, func() {
-								ui.Row().Style(recentDirtyPill).Children(func() {
-									ui.Text(func() string { return fmt.Sprint(dirtyCount.Get()) })
-								})
-							})
-						})
 						btn.OnClick(func() { a.refreshRecentStatus(true) })
 						btn.Tooltip("检查最近仓库本地改动与文件夹是否存在")
 					})
@@ -195,7 +191,7 @@ var primaryBtnStyle = s.Of(
 func toneBlockButton[V ui.StringValue](label V, tone buttonTone, icon *ui.SVG) ui.Element {
 	b := ui.Button("").Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceSM),
-		s.Width(s.Fill), s.Height(34), s.Padding(0, 11), s.Radius(radiusMD),
+		s.Width(s.Fill), s.Height(34), s.Padding(0, 11), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 		btnBorder, btnBorderLine(tone.border), s.Background(tone.bg),
 		s.TextColor(tone.text), s.FontSize(fontSizeSM), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),

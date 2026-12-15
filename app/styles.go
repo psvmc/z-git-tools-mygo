@@ -53,7 +53,7 @@ var (
 	colCardBorder   = s.LightDark(s.RGBA(15, 23, 42, 0.08), s.RGBA(148, 163, 184, 0.16))
 	colFieldBorder  = s.LightDark(s.Hex("#dbe3ee"), s.RGBA(148, 163, 184, 0.26))
 	colSidebar      = s.LightDark(s.Hex("#f8fafc"), s.Hex("#172033"))
-	colTabInactive  = s.LightDark(s.Hex("#eef2f7"), s.RGBA(148, 163, 184, 0.10))
+	colTabInactive  = s.LightDark(s.Hex("#f4f7fb"), s.RGBA(148, 163, 184, 0.13))
 	colTabHover     = s.LightDark(s.Hex("#e6ecf4"), s.RGBA(148, 163, 184, 0.16))
 	colTabBorderHi  = s.LightDark(s.RGBA(15, 23, 42, 0.14), s.RGBA(148, 163, 184, 0.28))
 	colAccentBorder = s.LightDark(s.RGBA(34, 184, 168, 0.30), s.RGBA(45, 212, 191, 0.32))
@@ -179,11 +179,14 @@ func btnBorderLine(c s.Color) s.Attr { return s.BorderColor(c.Alpha(0.55)) }
 // btnPlainBorder 是沿用 mygo 默认外观的普通按钮所用的淡化边线。
 var btnPlainBorder = btnBorderLine(s.Palette.Border)
 
+// plainButtonStyle 是沿用 mygo 默认外观的普通按钮样式，统一显示手型光标。
+var plainButtonStyle = s.Of(btnFontWeight, btnBorder, btnPlainBorder, s.Cursor(s.CursorPointer))
+
 // toneButtonStyle 是 toneButton 一类按钮的共用外观。
 func toneButtonStyle(tone buttonTone) s.Attr {
 	return s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(30), s.Padding(0, 11),
-		s.Radius(radiusMD), btnBorder, btnBorderLine(tone.border),
+		s.Cursor(s.CursorPointer), s.Radius(radiusMD), btnBorder, btnBorderLine(tone.border),
 		s.Background(tone.bg), s.TextColor(tone.text), s.FontSize(fontSizeSM), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
 		s.Pressed(s.Background(tone.bgPressed), s.BorderColor(tone.borderHover)),
@@ -203,16 +206,18 @@ func toneButton(label string, tone buttonTone, icon *ui.SVG) ui.Element {
 }
 
 // toneButtonBusy 与 toneButton 外观一致，但 busy 时把图标换成辐条指示器，
-// 让用户看到按钮正在处理。
+// 让用户看到按钮正在处理。图标与指示器共用固定尺寸槽位，切换时按钮宽度不变。
 func toneButtonBusy(label string, tone buttonTone, icon *ui.SVG, busy func() bool) ui.Element {
 	b := ui.Button("").Style(toneButtonStyle(tone))
 	b.Children(func() {
 		if icon != nil {
-			ui.Show(busy, func() {
-				ui.Spinner().Style(s.Width(14), s.Height(14), s.TextColor(tone.text))
-			})
-			ui.Show(func() bool { return !busy() }, func() {
-				ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(tone.text))
+			ui.Row().Style(s.Width(15), s.Height(15), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Show(busy, func() {
+					ui.Spinner().Style(s.Width(14), s.Height(14), s.TextColor(tone.text))
+				})
+				ui.Show(func() bool { return !busy() }, func() {
+					ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(tone.text))
+				})
 			})
 		}
 		ui.Text(label)
@@ -223,7 +228,7 @@ func toneButtonBusy(label string, tone buttonTone, icon *ui.SVG, busy func() boo
 // toneMiniButton 是文件行与分区标题里的 tiny 按钮。
 func toneMiniButton(label string, tone buttonTone) ui.Element {
 	return ui.Button(label).Style(
-		s.Height(24), s.Padding(0, 9), s.Radius(radiusSM),
+		s.Height(24), s.Padding(0, 9), s.Radius(radiusSM), s.Cursor(s.CursorPointer),
 		btnBorder, btnBorderLine(tone.border), s.Background(tone.bg),
 		s.TextColor(tone.text), s.FontSize(fontSizeXS), btnFontWeight,
 		s.Hover(s.Background(tone.bgHover), s.BorderColor(tone.borderHover), s.TextColor(tone.textHover)),
@@ -245,7 +250,7 @@ func tonePill(label string, tone buttonTone) ui.Element {
 // 避免每行右侧都挂一块高饱和按钮把列表压得拥挤。
 func toneGhostButton(label string, tone buttonTone) ui.Element {
 	return ui.Button(label).Style(
-		s.Height(24), s.Padding(0, 9), s.Radius(radiusSM),
+		s.Height(24), s.Padding(0, 9), s.Radius(radiusSM), s.Cursor(s.CursorPointer),
 		btnBorder, s.BorderColor(s.Transparent), s.Background(s.Transparent),
 		s.TextColor(colSecondary), s.FontSize(fontSizeXS), btnFontWeight,
 		s.Hover(s.Background(tone.bg), btnBorderLine(tone.border), s.TextColor(tone.text)),
@@ -317,6 +322,15 @@ var (
 		s.Hover(s.Background(colTabHover), s.TextColor(s.Palette.Text)),
 		s.Checked(s.Background(colAccentSel),
 			s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),
+	)
+	// homeTabChip 与 tabChip 一致，但选中时保持字重不变，仅改变底色和文字颜色。
+	homeTabChip = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 13), s.Height(30),
+		s.MaxWidth(240), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
+		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(s.Transparent),
+		s.TextColor(colSecondary), s.FontSize(fontSizeLG), s.FontWeight(s.Medium),
+		s.Hover(s.Background(colTabHover), s.TextColor(s.Palette.Text)),
+		s.Checked(s.Background(colAccentSel), s.TextColor(s.Palette.Accent)),
 	)
 	tabAdd = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Width(30), s.Height(30),
@@ -448,8 +462,10 @@ var (
 	historyEmptyBox = s.Of(s.Grow(1), s.MinHeight(160), s.Width(s.Fill),
 		s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceMD))
 	refTagStyle = s.Of(
-		s.Height(20), s.Padding(0, 7), s.Radius(radiusSM), s.FontSize(fontSizeXS), s.SingleLine(true),
-		s.MaxWidth(120), s.MaxLines(1), s.BorderWidth(1),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
+		s.Height(20), s.Padding(0, 7), s.Radius(radiusSM), s.FontSize(fontSizeXS),
+		s.SingleLine(true), s.MaxWidth(120), s.MaxLines(1), s.BorderWidth(1),
+		// 用 Row 承载文字才能让文字在固定高度胶囊里真正垂直居中。
 	)
 	// 提交人胶囊用 Row 承载文字：Text 自身设了固定高度时文字从顶部排，
 	// 不会垂直居中；行设 Align(Center) 后文字才能落在胶囊中线上。
@@ -503,5 +519,8 @@ var (
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 	repoName  = s.Of(s.FontWeight(s.Medium), s.FontSize(fontSizeMD), s.SingleLine(true))
 	repoPath  = s.Of(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
-	statusTag = s.Of(s.Height(18), s.Padding(0, 7), s.Radius(radiusPill), s.FontSize(fontSizeXS), s.MaxLines(1))
+	statusTag = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
+		s.Height(18), s.Padding(0, 7), s.Radius(radiusPill), s.FontSize(fontSizeXS), s.MaxLines(1),
+	)
 )

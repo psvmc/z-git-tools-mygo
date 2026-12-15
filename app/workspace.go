@@ -679,11 +679,14 @@ func (a *App) commitPanel(t *Tab) {
 		ui.Row().Style(commitHeader).Children(func() {
 			ui.Text("提交信息").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
 			ui.Show(func() bool { return t.Repo.Get().IsMerging }, func() {
-				ui.Text("合并中").Style(statusTag, s.Background(colWarnBg), s.TextColor(colWarnText))
+				ui.Row().Style(statusTag, s.Background(colWarnBg), s.TextColor(colWarnText)).Children(func() {
+					ui.Text("合并中")
+				})
 			})
 			ui.Show(func() bool { return len(t.Status.Get().Conflicts) > 0 }, func() {
-				ui.Text(func() string { return fmt.Sprintf("%d 个冲突待解决", len(t.Status.Get().Conflicts)) }).
-					Style(statusTag, s.Background(colDangerBg), s.TextColor(colDangerText))
+				ui.Row().Style(statusTag, s.Background(colDangerBg), s.TextColor(colDangerText)).Children(func() {
+					ui.Text(func() string { return fmt.Sprintf("%d 个冲突待解决", len(t.Status.Get().Conflicts)) })
+				})
 			})
 			ui.Spacer()
 			ui.Text("Ctrl + Enter").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
@@ -728,6 +731,7 @@ func (a *App) commitPanel(t *Tab) {
 			ui.Spacer()
 			commitBtn := ui.PrimaryButton("").Style(
 				s.Height(30), s.MinWidth(64), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight,
+				s.Cursor(s.CursorPointer),
 			)
 			commitBtn.Disabled(func() bool { return !canCommit(t) })
 			commitBtn.OnClick(func() { a.commitActive(false) })
