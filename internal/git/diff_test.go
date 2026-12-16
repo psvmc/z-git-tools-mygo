@@ -10,7 +10,7 @@ func TestGetFileDiffStagedAndUnstaged(t *testing.T) {
 	repoPath := initTestRepo(t)
 	writeFile(t, filepath.Join(repoPath, "README.md"), "test\nchanged\n")
 
-	unstaged, err := GetFileDiff(repoPath, "README.md", false)
+	unstaged, err := GetFileDiff(repoPath, "README.md", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func TestGetFileDiffStagedAndUnstaged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	staged, err := GetFileDiff(repoPath, "README.md", true)
+	staged, err := GetFileDiff(repoPath, "README.md", true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestGetFileDiffStagedAndUnstaged(t *testing.T) {
 		t.Fatalf("staged diff should contain added line, got:\n%s", staged)
 	}
 
-	empty, err := GetFileDiff(repoPath, "README.md", false)
+	empty, err := GetFileDiff(repoPath, "README.md", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,12 +67,21 @@ func TestGetFileDiffUntracked(t *testing.T) {
 	repoPath := initTestRepo(t)
 	writeFile(t, filepath.Join(repoPath, "new.txt"), "hello\nworld\n")
 
-	diff, err := GetFileDiff(repoPath, "new.txt", false)
+	// untracked=false 走 ls-files 自动判断，untracked=true 直接走 --no-index。
+	diff, err := GetFileDiff(repoPath, "new.txt", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(diff, "+hello") || !strings.Contains(diff, "+world") {
 		t.Fatalf("untracked diff should show file content, got:\n%s", diff)
+	}
+
+	direct, err := GetFileDiff(repoPath, "new.txt", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if direct != diff {
+		t.Fatalf("direct untracked diff differs:\ngot:\n%s\nwant:\n%s", direct, diff)
 	}
 }
 

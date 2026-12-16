@@ -10,6 +10,7 @@ import (
 const (
 	tabOrderRowHeight = 44
 	tabOrderInset     = 8
+	pushRowHeight     = 40
 	// titleBarHeight 是自绘标题栏的高度，与 WindowOptions.TitleBarHeight 保持一致。
 	titleBarHeight = 36
 )
@@ -65,6 +66,8 @@ var (
 	colWarnText     = s.LightDark(s.Hex("#b45309"), s.Hex("#fbbf24"))
 	colWarnBg       = s.LightDark(s.RGBA(245, 158, 11, 0.12), s.RGBA(245, 158, 11, 0.12))
 	colWarnBorder   = s.LightDark(s.RGBA(245, 158, 11, 0.28), s.RGBA(245, 158, 11, 0.30))
+	colSuccessText  = s.LightDark(s.Hex("#047857"), s.Hex("#6ee7b7"))
+	colSuccessBg    = s.LightDark(s.RGBA(16, 185, 129, 0.10), s.RGBA(16, 185, 129, 0.14))
 	colInfoText     = s.LightDark(s.Hex("#1d4ed8"), s.Hex("#93c5fd"))
 	colInfoBg       = s.LightDark(s.RGBA(59, 130, 246, 0.10), s.RGBA(59, 130, 246, 0.14))
 	colDangerText   = s.LightDark(s.Hex("#b91c1c"), s.Hex("#fca5a5"))
@@ -477,18 +480,42 @@ var (
 	// 排序弹窗的一行标签：整行可拖动，所以挂上抓取光标；
 	// RowStyle 会覆盖列表默认的行样式，悬浮底色要显式加上。
 	tabOrderRow = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD),
-		s.Height(tabOrderRowHeight), s.Padding(4, 8), s.Radius(radiusMD), s.Cursor(s.CursorGrab),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+		s.Height(tabOrderRowHeight), s.Padding(0, 8), s.Radius(radiusMD), s.Cursor(s.CursorGrab),
+		s.Hover(s.Background(colRowHover)),
+	)
+	// 推送弹窗分支列表：固定行高以支持虚拟化，行间细线 + 悬停高亮。
+	pushRowStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+		s.Height(pushRowHeight), s.Padding(0, 10),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+		s.Hover(s.Background(colRowHover)),
+	)
+	pushRemoteInput = s.Of(
+		s.Width(240), s.Height(28), s.FontSize(fontSizeSM), s.Radius(radiusSM),
+		s.Padding(0, 8), s.BorderColor(colFieldBorder), s.Background(s.Palette.Surface),
+		s.Focused(s.BorderColor(colAccentBorder)),
+	)
+	// 提交详情文件列表：固定行高虚拟化，和推送分支行同一套列表语言。
+	commitFileRowStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+		s.Height(30), s.Padding(0, 8), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(colRowHover)),
 	)
 	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(fontSizeSM), s.Radius(radiusMD),
 		s.BorderColor(colFieldBorder),
 		s.Focused(s.BorderColor(colAccentBorder)),
 	)
+	// settingsInput 是设置类弹窗里的统一输入框：稍高的点击区域 + 浅色底。
+	settingsInput = s.Of(
+		s.Height(34), s.FontSize(fontSizeSM), s.Radius(radiusMD), s.Padding(0, 10),
+		s.BorderColor(colFieldBorder), s.Background(s.Palette.Surface),
+		s.Focused(s.BorderColor(colAccentBorder)),
+	)
 	// remoteCardStyle 是远程仓库设置里每一项的卡片：浅底 + 描边 + 圆角，
-	// 把名称/地址字段收进独立容器，和多行裸输入框的表格观感区分开。
+	// 把更新/状态头与并排名称/地址字段收进独立容器，和多行裸输入框的表格观感区分开。
 	remoteCardStyle = s.Of(
-		s.Direction(s.Vertical), s.Width(s.Fill), s.Gap(spaceSM), s.Padding(12),
+		s.Direction(s.Vertical), s.Width(s.Fill), s.Gap(spaceMD), s.Padding(14),
 		s.Radius(radiusLG), s.Background(colSidebar), s.BorderWidth(1), s.BorderColor(colHairline),
 	)
 	dlgFooter = s.Of(s.Direction(s.Horizontal), s.Gap(spaceMD), s.Justify(s.End), s.Width(s.Fill), s.Padding(4, 0, 0, 0))

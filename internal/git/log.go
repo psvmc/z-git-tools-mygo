@@ -277,10 +277,7 @@ func GetLogBrief(repoPath string, limit int) ([]models.CommitInfo, error) {
 	if limit <= 0 {
 		limit = 200
 	}
-	if !HasCommits(repoPath) {
-		return []models.CommitInfo{}, nil
-	}
-
+	// --all 在空仓库里也会正常返回空输出，无需再单独探测 HEAD。
 	mainOutput, err := Run(repoPath, logArgs(limit)...)
 	if err != nil {
 		return nil, err
@@ -290,11 +287,9 @@ func GetLogBrief(repoPath string, limit int) ([]models.CommitInfo, error) {
 }
 
 func GetLogAuthors(repoPath string) ([]models.AuthorInfo, error) {
-	if !HasCommits(repoPath) {
-		return []models.AuthorInfo{}, nil
-	}
-
-	output, err := Run(repoPath, "log", "--format=%an|%ae")
+	// 与 GetLogFiltered 一致按 --all 统计，保证作者下拉覆盖日志里出现的全部提交；
+	// 空仓库时 log --all 返回空输出而不是报错。
+	output, err := Run(repoPath, "log", "--all", "--format=%an|%ae")
 	if err != nil {
 		return nil, err
 	}
@@ -337,10 +332,6 @@ func logDateFilterArgs(sinceDate, untilDate string) []string {
 }
 
 func GetLogFiltered(repoPath string, opts models.LogFilterOptions) ([]models.CommitInfo, error) {
-	if !HasCommits(repoPath) {
-		return []models.CommitInfo{}, nil
-	}
-
 	args := logArgs(0)
 	args = append(args, logDateFilterArgs(opts.SinceDate, opts.UntilDate)...)
 

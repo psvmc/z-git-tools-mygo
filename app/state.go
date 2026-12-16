@@ -12,6 +12,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/z-git-tools/mygo/internal/config"
+	"github.com/z-git-tools/mygo/internal/diag"
 	gitpkg "github.com/z-git-tools/mygo/internal/git"
 	"github.com/z-git-tools/mygo/internal/models"
 )
@@ -45,6 +46,11 @@ type Tab struct {
 	// FileSizes 记录暂存列表里不小于 1 MB 的文件在工作区的大小（字节），
 	// 供文件名标黄并显示大小标签；只含大文件，其余文件查不到即正常大小。
 	FileSizes *ui.Signal[map[string]int64]
+	// fileSizeKey 是最近一次已计算或正在计算的文件路径集合签名，
+	// 路径集合未变时跳过重复统计；fileSizeGen 丢弃过期的后台结果。
+	fileSizeGen     uint64
+	fileSizeKey     string
+	fileSizePending string
 
 	Draft            *ui.Signal[string]
 	View             *ui.Signal[string] // status | history
@@ -57,6 +63,7 @@ type Tab struct {
 	progressGen      uint64
 	progressCancel   chan struct{}
 	Loading          *ui.Signal[bool]
+	Pulling          *ui.Signal[bool]
 	Selected         *ui.Signal[map[string]bool]
 	Locate           *ui.Signal[string]
 	SelectedCommit   *ui.Signal[string]
@@ -92,6 +99,7 @@ func newTab(path string, info models.RepoInfo) *Tab {
 		HistoryScroll:    ui.NewScrollState(),
 		Progress:         ui.NewSignal[float32](0),
 		Loading:          ui.NewSignal(false),
+		Pulling:          ui.NewSignal(false),
 		Selected:         ui.NewSignalFunc(map[string]bool{}, nil),
 		Locate:           ui.NewSignal(""),
 		SelectedCommit:   ui.NewSignal(""),
@@ -119,6 +127,8 @@ type batchFailure struct {
 }
 
 type batchResult struct {
+	Total         int
+	Healthy       int
 	RefreshFailed []batchFailure
 	FetchFailed   []batchFailure
 	SyncFailed    []batchFailure
@@ -158,11 +168,14 @@ type App struct {
 	recentStat *ui.Signal[[]models.RecentRepoLocalStatus]
 	// recentBusy 表示主页「刷新」正在检查最近仓库的本地状态，用于按钮上的指示器。
 	recentBusy *ui.Signal[bool]
-	settings   *ui.Signal[models.AppSettings]
+	// recentGen 在最近仓库列表或检查轮次变化时递增，用于丢弃过期检查结果。
+	recentGen uint64
+	settings  *ui.Signal[models.AppSettings]
 
-	busy      *ui.Signal[bool]
-	busyMsg   *ui.Signal[string]
-	autoTimer *ui.Signal[bool]
+	busy           *ui.Signal[bool]
+	busyMsg        *ui.Signal[string]
+	autoTimer      *ui.Signal[bool]
+	autoRefreshing bool // 自动刷新进行中，避免定时器重入
 
 	dialogClone          *ui.Signal[bool]
 	cloneURL             *ui.Signal[string]
@@ -457,7 +470,9 @@ func (a *App) toastErr(err error) {
 	if err == nil {
 		return
 	}
-	a.toast(err.Error())
+	if a.ctx != nil {
+		a.ctx.AddToast(ui.Toast{ID: err.Error(), Title: err.Error(), Type: "error", Timeout: toastTimeout})
+	}
 }
 
 func (a *App) ui(fn func()) {
@@ -466,12 +481,34 @@ func (a *App) ui(fn func()) {
 	}
 }
 
+// runBackground 在后台执行 fn；panic 时记录诊断日志，回主线程执行 onPanic 收尾并弹出错误。
+func (a *App) runBackground(name string, onPanic func(), fn func()) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				diag.Logf("后台任务异常(%s): %v", name, r)
+				a.ui(func() {
+					if onPanic != nil {
+						onPanic()
+					}
+					a.showError(fmt.Errorf("%s失败：%v", name, r))
+				})
+			}
+		}()
+		fn()
+	}()
+}
+
+func (a *App) goBackground(name string, fn func()) {
+	a.runBackground(name, nil, fn)
+}
+
 // withBusy 在后台执行 task，期间显示全局遮罩；结束后在主线程收尾。
+// task 异常时也要关闭遮罩并给出错误提示，避免界面永久卡在遮罩上。
 func (a *App) withBusy(msg string, task func(), done func()) {
 	a.busyMsg.Set(msg)
 	a.busy.Set(true)
-	go func() {
-		defer func() { recover() }()
+	a.runBackground(msg, func() { a.busy.Set(false) }, func() {
 		task()
 		a.ui(func() {
 			a.busy.Set(false)
@@ -479,7 +516,7 @@ func (a *App) withBusy(msg string, task func(), done func()) {
 				done()
 			}
 		})
-	}()
+	})
 }
 
 func (a *App) showError(err error) {
@@ -771,35 +808,63 @@ func patchCurrentBranch(list []models.BranchInfo, current models.BranchInfo) []m
 
 // loadFileSizes 在后台统计列表里的文件在工作区的大小，只保留不小于 1 MB 的，
 // 供文件列表把文件名标黄并显示大小。只对已列出的路径做 stat，不扫全仓库；
-// 失败时保留上一次结果，不影响其他信息。
+// 路径集合未变化时跳过重复统计，后台结果按序号丢弃过期写入，失败时保留上一次结果。
 func (a *App) loadFileSizes(t *Tab) {
 	if t == nil {
 		return
 	}
 	st := t.Status.Peek()
+	seen := make(map[string]struct{}, len(st.Staged)+len(st.Unstaged)+len(st.Untracked))
 	paths := make([]string, 0, len(st.Staged)+len(st.Unstaged)+len(st.Untracked))
 	for _, list := range [][]models.FileChange{st.Staged, st.Unstaged, st.Untracked} {
 		for _, f := range list {
+			if _, ok := seen[f.Path]; ok {
+				continue
+			}
+			seen[f.Path] = struct{}{}
 			paths = append(paths, f.Path)
 		}
 	}
 	if len(paths) == 0 {
+		t.fileSizeGen++
+		t.fileSizeKey = ""
+		t.fileSizePending = ""
 		if len(t.FileSizes.Peek()) > 0 {
 			t.FileSizes.Set(map[string]int64{})
 		}
 		return
 	}
+	sort.Strings(paths)
+	key := strings.Join(paths, "\x00")
+	if key == t.fileSizeKey || key == t.fileSizePending {
+		return
+	}
+	t.fileSizeGen++
+	gen := t.fileSizeGen
+	t.fileSizePending = key
 	repoPath := t.Path
 	go func() {
 		files, err := gitpkg.GetLargeWorktreeFiles(repoPath, paths, largeFileLimit)
 		if err != nil {
+			a.ui(func() {
+				if t.fileSizeGen == gen && t.fileSizePending == key {
+					t.fileSizePending = ""
+				}
+			})
 			return
 		}
 		sizes := make(map[string]int64, len(files))
 		for _, f := range files {
 			sizes[f.Path] = f.Size
 		}
-		a.ui(func() { t.FileSizes.Set(sizes) })
+		a.ui(func() {
+			if t.fileSizeGen != gen {
+				return
+			}
+			t.fileSizeKey = key
+			t.fileSizePending = ""
+			t.FileSizes.Set(sizes)
+		})
 	}()
 }
 
@@ -1002,7 +1067,8 @@ func (a *App) refreshAllTabs() {
 			results = append(results, outcome{tab: target.tab, snap: snap})
 		}
 		a.ui(func() {
-			res := &batchResult{}
+			res := &batchResult{Total: len(results)}
+			failedRepos := 0
 			for _, r := range results {
 				a.setTabStatus(r.tab, r.snap)
 				fail := func(list *[]batchFailure, msg string) {
@@ -1010,21 +1076,30 @@ func (a *App) refreshAllTabs() {
 				}
 				if r.snap.Error != "" {
 					fail(&res.RefreshFailed, r.snap.Error)
+					failedRepos++
 					continue
 				}
+				repoFailed := false
 				if r.snap.FetchError != "" {
 					fail(&res.FetchFailed, r.snap.FetchError)
+					repoFailed = true
 				}
 				if r.snap.SyncError != "" {
 					fail(&res.SyncFailed, r.snap.SyncError)
+					repoFailed = true
 				}
 				if hasPendingSubmit(r.snap.Repo, r.snap.Status, r.snap.Branches) {
 					msg := pendingReasons(r.snap.Repo, r.snap.Status, r.snap.Branches)
 					if msg != "" {
 						fail(&res.Inconsistent, msg)
+						repoFailed = true
 					}
 				}
+				if repoFailed {
+					failedRepos++
+				}
 			}
+			res.Healthy = res.Total - failedRepos
 			a.batchProg.Set(batchProgress{})
 			if len(res.RefreshFailed)+len(res.FetchFailed)+len(res.SyncFailed)+len(res.Inconsistent) > 0 {
 				a.batchResults.Set(res)
@@ -1039,7 +1114,7 @@ func (a *App) refreshAllTabs() {
 // autoRefresh 是定时自动刷新：活动标签页读完整详情，其余标签页只读状态与当前分支，
 // 每个后台标签页只花一个 status 子进程，避免定时任务把机器拖慢。
 func (a *App) autoRefresh() {
-	if a.busy.Peek() || a.batchProg.Peek().Active {
+	if a.busy.Peek() || a.batchProg.Peek().Active || a.autoRefreshing {
 		return
 	}
 	tabs := a.tabs.Peek()
@@ -1067,7 +1142,11 @@ func (a *App) autoRefresh() {
 	if len(targets) == 0 {
 		return
 	}
+	a.autoRefreshing = true
 	go func() {
+		defer func() {
+			a.ui(func() { a.autoRefreshing = false })
+		}()
 		for _, target := range targets {
 			snap := refreshSnapshotLocal(target.tab.Path, target.mode, target.limit)
 			a.ui(func() { a.setTabStatus(target.tab, snap) })

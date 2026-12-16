@@ -42,6 +42,10 @@ var (
 	iconMerge    = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v3a4 4 0 0 0 4 4h5"/>`)
 	iconCheck    = svgIcon(`<path d="M20 6 9 17l-5-5"/>`)
 	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`)
+	iconAlert    = svgIcon(`<path d="M10.3 4.2 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9v5"/><path d="M12 17.2h.01"/>`)
+	iconInfo     = svgIcon(`<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>`)
+	iconSun      = svgIcon(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>`)
+	iconMoon     = svgIcon(`<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>`)
 	// 排序用上下双向箭头，直观表达「调整顺序」，且与推送 / 拉取的单向上箭头区分。
 	iconSort = svgIcon(`<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>`)
 	// 侧边栏分组折叠标题的箭头：展开向下、折叠向右。
@@ -82,6 +86,7 @@ func (a *App) view() {
 	})
 	a.mountDialogs()
 	a.busyOverlay()
+	a.toastViewport()
 
 	ui.Effect(func() {
 		sec := a.settings.Get().AutoRefreshIntervalSec
@@ -261,6 +266,63 @@ func (a *App) tabBar() {
 				return len(a.tabs.Get()) == 0 || a.busy.Get() || a.batchProg.Get().Active
 			})
 			batch.OnClick(func() { a.refreshAllTabs() })
+		})
+	})
+}
+
+// toastViewport 用应用自己的卡片样式替换主题默认 Toast：
+// 底部居中浮层，Surface 底 + 细描边 + 投影，左侧状态图标，右侧关闭按钮。
+func (a *App) toastViewport() {
+	ui.ToastViewportBase(func(v ui.Element) {
+		v.Style(
+			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(24),
+			s.Align(s.Center), s.Gap(spaceSM),
+		)
+	}, func(t ui.ToastParts) {
+		isError := t.Type == "error"
+		icon := iconInfo
+		iconColor := s.Palette.Accent
+		iconBg := colAccentDim
+		borderColor := colCardBorder
+		if isError {
+			icon = iconAlert
+			iconColor = colDangerText
+			iconBg = colDangerBg
+			borderColor = colDangerText.Alpha(0.36)
+		}
+		t.Root.Style(
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(borderColor),
+			s.Radius(radiusXL), s.Shadow(shadowDialog), s.MaxWidth(460),
+			s.Padding(10, 14), s.MinWidth(0),
+		)
+		ui.Row().Style(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.MinWidth(0),
+		).Children(func() {
+			ui.Row().Style(
+				s.Width(26), s.Height(26), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center),
+				s.Background(iconBg), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(iconColor))
+			})
+			ui.Column().Style(s.Gap(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(t.Title).Style(
+					s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text),
+					s.MaxLines(3),
+				)
+				if t.Description != "" {
+					ui.Text(t.Description).Style(
+						s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(3),
+					)
+				}
+			})
+			closeBtn := t.CloseButton()
+			closeBtn.Style(
+				s.Width(20), s.Height(20), s.MinWidth(0), s.Padding(0), s.BorderWidth(0),
+				s.Radius(radiusSM), s.Background(s.Transparent), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(colHover)),
+			).Label("关闭提示").Children(func() {
+				ui.Text("×").Style(s.FontSize(fontSizeMD), s.TextColor(colMuted))
+			})
 		})
 	})
 }

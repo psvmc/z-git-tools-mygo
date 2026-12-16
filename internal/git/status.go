@@ -248,7 +248,8 @@ func applyFileStatus(result *models.WorkingTreeStatus, xy, path string) {
 }
 
 func HasLocalChanges(repoPath string) (bool, error) {
-	output, err := Run(repoPath, "-c", "core.quotepath=false", "status", "--porcelain=v1", "-uall")
+	// 只判断有没有改动，未跟踪项按目录汇总即可，避免大目录下 -uall 枚举全部文件。
+	output, err := Run(repoPath, "-c", "core.quotepath=false", "status", "--porcelain=v1", "--untracked-files=normal")
 	if err != nil {
 		return false, err
 	}
@@ -267,18 +268,6 @@ func StagedChangeCount(status models.WorkingTreeStatus) int {
 		}
 	}
 	return count
-}
-
-// unquoteGitPath 解码 Git quotepath 引号路径（含八进制中文转义）。
-func unquoteGitPath(path string) string {
-	if len(path) < 2 || path[0] != '"' {
-		return path
-	}
-	unquoted, err := strconv.Unquote(path)
-	if err != nil {
-		return strings.Trim(path, `"`)
-	}
-	return unquoted
 }
 
 func mapStatus(code byte) string {

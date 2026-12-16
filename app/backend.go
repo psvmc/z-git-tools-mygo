@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -89,11 +90,34 @@ func refreshSnapshot(path string, mode refreshMode, autoSync bool, logLimit int)
 	}
 
 	if mode >= refreshWithDetails {
-		snap.Commits, _ = gitpkg.GetLog(clean, logFetchLimit(logLimit))
-		snap.Remotes, _ = gitpkg.GetRemotes(clean)
-		snap.Tags, _ = gitpkg.GetTags(clean)
+		loadSnapshotDetails(clean, logLimit, &snap)
 	}
 	return snap
+}
+
+// runSnapshotTask 并发执行一个只读取快照字段的 git 查询；子 goroutine 内同样兜底 recover。
+func runSnapshotTask(wg *sync.WaitGroup, fn func()) {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() { _ = recover() }()
+		fn()
+	}()
+}
+
+// loadSnapshotDetails 并发读取互不依赖的历史、远程与标签，缩短刷新耗时。
+func loadSnapshotDetails(clean string, logLimit int, snap *models.RepoTabSnapshot) {
+	var wg sync.WaitGroup
+	runSnapshotTask(&wg, func() {
+		snap.Commits, _ = gitpkg.GetLog(clean, logFetchLimit(logLimit))
+	})
+	runSnapshotTask(&wg, func() {
+		snap.Remotes, _ = gitpkg.GetRemotes(clean)
+	})
+	runSnapshotTask(&wg, func() {
+		snap.Tags, _ = gitpkg.GetTags(clean)
+	})
+	wg.Wait()
 }
 
 // refreshSnapshotLocal 只读本地仓库，不联网；用于自动刷新和后台标签页。
@@ -120,14 +144,25 @@ func refreshSnapshotLocal(path string, mode refreshMode, logLimit int) models.Re
 	snap.Repo, snap.Status = repoStatus.Repo, repoStatus.Status
 	snap.CurrentBranch = repoStatus.Branch.BranchInfo()
 
+	// 当前分支列表与历史、远程、标签彼此独立，并发读取避免逐个等待 git 进程。
+	var wg sync.WaitGroup
 	if mode >= refreshWithBranches {
-		snap.Branches, _ = gitpkg.GetBranches(clean)
+		runSnapshotTask(&wg, func() {
+			snap.Branches, _ = gitpkg.GetBranches(clean)
+		})
 	}
 	if mode >= refreshWithDetails {
-		snap.Commits, _ = gitpkg.GetLog(clean, logFetchLimit(logLimit))
-		snap.Remotes, _ = gitpkg.GetRemotes(clean)
-		snap.Tags, _ = gitpkg.GetTags(clean)
+		runSnapshotTask(&wg, func() {
+			snap.Commits, _ = gitpkg.GetLog(clean, logFetchLimit(logLimit))
+		})
+		runSnapshotTask(&wg, func() {
+			snap.Remotes, _ = gitpkg.GetRemotes(clean)
+		})
+		runSnapshotTask(&wg, func() {
+			snap.Tags, _ = gitpkg.GetTags(clean)
+		})
 	}
+	wg.Wait()
 	return snap
 }
 
@@ -167,40 +202,36 @@ func (a *App) openTabByPath(path string, activate bool) {
 		_ = a.store.AddRecentRepo(info.Path)
 	}
 	a.loadRecent()
-	a.loadTabData(t)
+	a.loadTabData(t, true)
 }
 
 // restoreTabByPath 恢复会话时按路径建立标签，不做任何 git 调用：
 // 名称取目录名，分支、改动等详情交给随后启动的后台刷新补齐。
 // 恢复发生在窗口首帧之后，这里若逐个 OpenRepo（实测每个约 200ms），
 // 标签栏与首个仓库要等全部仓库读完才可用。
-func (a *App) restoreTabByPath(path string) {
+func (a *App) restoreTabByPath(path string) *Tab {
 	if strings.TrimSpace(path) == "" {
-		return
+		return nil
 	}
 	clean, err := filepath.Abs(path)
 	if err != nil {
-		return
+		return nil
 	}
 	if a.findTab(clean) != nil {
-		return
+		return nil
 	}
 	if len(a.tabs.Peek()) >= maxRepoTabs {
-		return
+		return nil
 	}
 	// 目录或 .git 已不存在时静默跳过，避免启动时弹出错误框。
 	if info, err := os.Stat(clean); err != nil || !info.IsDir() || !gitpkg.IsGitRepo(clean) {
-		return
+		return nil
 	}
 	info := models.RepoInfo{Path: clean, Name: filepath.Base(clean)}
 	t := newTab(clean, info)
 	t.Repo.Set(info)
 	a.addTab(t, false)
-	if a.store != nil {
-		_ = a.store.AddRecentRepo(clean)
-	}
-	a.loadRecent()
-	a.loadTabData(t)
+	return t
 }
 
 // askReplaceTab 在标签已满时询问替换哪一个：用户选中一个标签后关闭它，
@@ -225,8 +256,8 @@ func (a *App) confirmReplaceTab() {
 	a.openTabByPath(path, true)
 }
 
-func (a *App) loadTabData(t *Tab) {
-	a.refreshTabAsync(t, refreshWithDetails, true, func() {
+func (a *App) loadTabData(t *Tab, autoSync bool) {
+	a.refreshTabAsync(t, refreshWithDetails, autoSync, func() {
 		user := gitpkg.GetGitUser(t.Path)
 		t.GitUser.Set(user)
 		a.setTabStatus(t, models.RepoTabSnapshot{
@@ -236,6 +267,7 @@ func (a *App) loadTabData(t *Tab) {
 }
 
 func (a *App) loadRecent() {
+	a.recentGen++
 	if a.store == nil {
 		a.recent.Set([]string{})
 		return
@@ -250,18 +282,46 @@ func (a *App) loadRecentStatus() {
 // refreshRecentStatus 重新检查最近仓库的本地状态（改动、目录缺失）。
 // feedback 为 true 时结束后给出提示，用于用户手动点主页「刷新」：
 // 检查是后台进行的，状态没变化时否则看不出有没有刷新。
+// 检查按有限并发执行，最近列表在检查期间变化时丢弃旧结果并重跑。
 func (a *App) refreshRecentStatus(feedback bool) {
 	if a.recentBusy.Peek() {
 		return
 	}
-	paths := a.recent.Peek()
+	paths := append([]string(nil), a.recent.Peek()...)
 	a.recentBusy.Set(true)
+	a.recentGen++
+	gen := a.recentGen
 	go func() {
 		out := make([]models.RecentRepoLocalStatus, len(paths))
-		for i, p := range paths {
-			out[i] = recentLocalStatus(p)
+		if len(paths) > 0 {
+			const workers = 4
+			n := workers
+			if len(paths) < n {
+				n = len(paths)
+			}
+			jobs := make(chan int)
+			var wg sync.WaitGroup
+			wg.Add(n)
+			for w := 0; w < n; w++ {
+				go func() {
+					defer wg.Done()
+					for i := range jobs {
+						out[i] = recentLocalStatus(paths[i])
+					}
+				}()
+			}
+			for i := range paths {
+				jobs <- i
+			}
+			close(jobs)
+			wg.Wait()
 		}
 		a.ui(func() {
+			if a.recentGen != gen {
+				a.recentBusy.Set(false)
+				a.refreshRecentStatus(feedback)
+				return
+			}
 			a.recentStat.Set(out)
 			a.recentBusy.Set(false)
 			if feedback {
@@ -357,6 +417,15 @@ func (a *App) openRepositoryFlow() {
 
 func (a *App) cloneRepository(url, parent, folder string) {
 	a.dialogClone.Set(false)
+	parent = strings.TrimSpace(parent)
+	if parent != "" {
+		if abs, err := filepath.Abs(parent); err == nil {
+			parent = abs
+		}
+		if a.store != nil {
+			_ = a.store.SetCloneParentDir(parent)
+		}
+	}
 	target := parent
 	if strings.TrimSpace(folder) != "" {
 		target = filepath.Join(parent, strings.TrimSpace(folder))

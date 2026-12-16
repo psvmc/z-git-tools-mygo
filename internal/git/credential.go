@@ -53,7 +53,9 @@ func StoreHTTPCredential(host, username, password string) error {
 	}
 
 	// 不在此处 fill 校验：GUI 无窗口环境下 GCM fill 常超时/空返回，
-	// 但 approve 已成功写入。真正可用性由后续 fetch/pull 验证。
+	// 但 approve 已成功写入。真正可用性由后续 fetch/pull 验证；
+	// 先标记该主机已保存，接下来的重试不再额外等待一次 fill。
+	markHTTPCredentialValid(host)
 	return nil
 }
 

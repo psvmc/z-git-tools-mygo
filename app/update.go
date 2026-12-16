@@ -52,7 +52,11 @@ func (a *App) checkUpdate(manual bool) {
 		a.busyMsg.Set("正在检查更新…")
 		a.busy.Set(true)
 	}
-	go func() {
+	a.runBackground("检查更新", func() {
+		if manual {
+			a.busy.Set(false)
+		}
+	}, func() {
 		ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
 		defer cancel()
 		up, err := mygo.Updater.Check(ctx)
@@ -83,7 +87,7 @@ func (a *App) checkUpdate(manual bool) {
 			a.updatePending.Set(&updateInfo{Version: up.Version, Notes: up.Notes, Date: up.Date})
 			a.dialogUpdate.Set(true)
 		})
-	}()
+	})
 }
 
 // skippedUpdateVersion 返回用户上次跳过的版本。
@@ -119,7 +123,7 @@ func (a *App) installUpdate() {
 	}
 	a.updateProg.Set(updateProgress{})
 	a.updateBusy.Set(true)
-	go func() {
+	a.runBackground("安装更新", func() { a.updateBusy.Set(false) }, func() {
 		ctx, cancel := context.WithTimeout(context.Background(), updateInstallTimeout)
 		defer cancel()
 		var last int64
@@ -141,5 +145,5 @@ func (a *App) installUpdate() {
 		diag.Logf("更新已安装，重启应用")
 		a.ui(func() { a.updateBusy.Set(false) })
 		mygo.App.Relaunch()
-	}()
+	})
 }

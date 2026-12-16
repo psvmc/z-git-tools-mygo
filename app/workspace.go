@@ -32,7 +32,7 @@ func (a *App) workspaceView(t *Tab) {
 
 func (a *App) toolbarView(t *Tab) {
 	ui.Row().Style(toolbarStyle).Children(func() {
-		disabled := func() bool { return a.busy.Get() }
+		disabled := func() bool { return a.busy.Get() || t.Pulling.Get() }
 
 		push := toneButton("推送", toneAccent, iconPush)
 		push.Disabled(disabled)
@@ -49,7 +49,7 @@ func (a *App) toolbarView(t *Tab) {
 		fetch.Disabled(disabled)
 		fetch.OnClick(func() { a.doFetch(t) })
 
-		pull := toneButton("拉取", tonePull, iconPull)
+		pull := toneButtonBusy("拉取", tonePull, iconPull, func() bool { return t.Pulling.Get() })
 		pull.Disabled(disabled)
 		pull.OnClick(func() { a.doPull(t) })
 
@@ -135,6 +135,7 @@ func (a *App) workspaceNotice(t *Tab) {
 }
 
 func (a *App) sidebarView(t *Tab) {
+	changeTotal := ui.NewMemo(func() int { return changeCount(t.Status.Get()) })
 	ui.Column().Style(sideStyle).Children(func() {
 		ui.Text("工作区").Style(sideSectionTitle)
 
@@ -149,13 +150,13 @@ func (a *App) sidebarView(t *Tab) {
 				}))
 				ui.Text("文件状态")
 				ui.Spacer()
-				ui.Show(func() bool { return changeCount(t.Status.Get()) > 0 }, func() {
+				ui.Show(func() bool { return changeTotal.Get() > 0 }, func() {
 					ui.Row().Style(
 						s.Height(18), s.Padding(0, 6), s.Radius(radiusSM), s.Align(s.Center),
 						s.Background(colWarnBg), s.TextColor(colWarnText),
 						s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
 					).Children(func() {
-						ui.Text(func() string { return fmt.Sprint(changeCount(t.Status.Get())) })
+						ui.Text(func() string { return fmt.Sprint(changeTotal.Get()) })
 					})
 				})
 			}).OnClick(func() { t.View.Set("status") })
@@ -442,48 +443,66 @@ func commitLoaded(t *Tab, hash string) bool {
 }
 
 func (a *App) statusView(t *Tab) {
+	// 列表与计数按状态缓存，避免每次重绘都重新构造切片/统计去重集合。
+	staged := ui.NewMemoFunc(func() []fileChangeRow {
+		list := t.Status.Get().Staged
+		if len(list) == 0 {
+			return nil
+		}
+		out := make([]fileChangeRow, len(list))
+		for i, f := range list {
+			out[i] = fileChangeRow{File: f, Staged: true}
+		}
+		return out
+	}, nil)
+	unstaged := ui.NewMemoFunc(func() []fileChangeRow {
+		st := t.Status.Get()
+		total := len(st.Unstaged) + len(st.Untracked)
+		if total == 0 {
+			return nil
+		}
+		out := make([]fileChangeRow, 0, total)
+		for _, f := range st.Unstaged {
+			out = append(out, fileChangeRow{File: f, Staged: false})
+		}
+		for _, f := range st.Untracked {
+			out = append(out, fileChangeRow{File: f, Staged: false})
+		}
+		return out
+	}, nil)
+	conflicts := ui.NewMemoFunc(func() []fileChangeRow {
+		list := t.Status.Get().Conflicts
+		if len(list) == 0 {
+			return nil
+		}
+		out := make([]fileChangeRow, len(list))
+		for i, f := range list {
+			out[i] = fileChangeRow{File: f, Staged: false}
+		}
+		return out
+	}, nil)
+	stagedRows := func() []fileChangeRow { return staged.Get() }
+	unstagedRows := func() []fileChangeRow { return unstaged.Get() }
+	conflictRows := func() []fileChangeRow { return conflicts.Get() }
+
 	ui.Column().Style(panelStyle).Children(func() {
-		staged := func() []fileChangeRow {
-			var out []fileChangeRow
-			for _, f := range t.Status.Get().Staged {
-				out = append(out, fileChangeRow{File: f, Staged: true})
-			}
-			return out
-		}
-		unstaged := func() []fileChangeRow {
-			st := t.Status.Get()
-			var out []fileChangeRow
-			for _, f := range st.Unstaged {
-				out = append(out, fileChangeRow{File: f, Staged: false})
-			}
-			for _, f := range st.Untracked {
-				out = append(out, fileChangeRow{File: f, Staged: false})
-			}
-			return out
-		}
 		// 两边都空时仍各占一半撑满内容区；只有一边有内容时，空的一边才收窄让位。
-		bothEmpty := func() bool { return len(staged()) == 0 && len(unstaged()) == 0 }
+		bothEmpty := func() bool { return len(staged.Get()) == 0 && len(unstaged.Get()) == 0 }
 
 		files := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 		files.Children(func() {
-			a.fileSection(t, "已暂存", staged,
-				func() bool { return len(staged()) > 0 || bothEmpty() },
+			a.fileSection(t, "已暂存", stagedRows,
+				func() bool { return len(staged.Get()) > 0 || bothEmpty() },
 				"暂无已暂存文件", "全部取消", "取消暂存", toneSoft, toneSoft,
 				func(bool) { a.unstageSelectedOrAll(t, true) }, func(bool) { a.unstageSelectedOrAll(t, false) })
 
-			a.fileSection(t, "待暂存", unstaged,
-				func() bool { return len(unstaged()) > 0 || bothEmpty() },
+			a.fileSection(t, "待暂存", unstagedRows,
+				func() bool { return len(unstaged.Get()) > 0 || bothEmpty() },
 				"工作区干净", "全部暂存", "暂存选中", toneSoft, toneSoft,
 				func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
 
-			ui.Show(func() bool { return len(t.Status.Get().Conflicts) > 0 }, func() {
-				a.fileSection(t, "冲突", func() []fileChangeRow {
-					var out []fileChangeRow
-					for _, f := range t.Status.Get().Conflicts {
-						out = append(out, fileChangeRow{File: f, Staged: false})
-					}
-					return out
-				}, func() bool { return true },
+			ui.Show(func() bool { return len(conflicts.Get()) > 0 }, func() {
+				a.fileSection(t, "冲突", conflictRows, func() bool { return true },
 					"", "全部暂存", "暂存选中", toneSoft, toneSoft,
 					func(bool) { a.stageSelectedOrAll(t, true) }, func(bool) { a.stageSelectedOrAll(t, false) })
 			})
@@ -639,12 +658,12 @@ func (a *App) fileRow(t *Tab, r fileChangeRow) {
 				a.openFileInEditor(t, r.File.Path)
 				return
 			}
-			a.openFileDiff(t, r.File.Path, r.Staged)
+			a.openFileDiff(t, r.File.Path, r.Staged, r.File.Status == "untracked")
 		}
 	})
 	row.Tooltip(r.File.Path)
 	row.ContextMenu(func(m *ui.Menu) {
-		m.Item("查看差异").OnClick(func() { a.openFileDiff(t, r.File.Path, r.Staged) })
+		m.Item("查看差异").OnClick(func() { a.openFileDiff(t, r.File.Path, r.Staged, r.File.Status == "untracked") })
 		if !r.Staged {
 			m.Item("暂存").OnClick(func() { a.stageFiles(t, []string{r.File.Path}, false) })
 			m.Item("丢弃更改…").Danger().OnClick(func() {
@@ -675,6 +694,16 @@ func fileStatusColor(status string) s.Color {
 }
 
 func (a *App) commitPanel(t *Tab) {
+	stagedCount := ui.NewMemo(func() int { return stagedChangeCount(t.Status.Get()) })
+	partialStagedCount := ui.NewMemo(func() int {
+		n := 0
+		for _, f := range t.Status.Get().Unstaged {
+			if f.PartiallyStaged {
+				n++
+			}
+		}
+		return n
+	})
 	ui.Column().Style(commitPanelStyle).Children(func() {
 		ui.Row().Style(commitHeader).Children(func() {
 			ui.Text("提交信息").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
@@ -699,32 +728,18 @@ func (a *App) commitPanel(t *Tab) {
 			// 这里必须用 Get 订阅状态：用 Peek 不会建立绑定，状态异步到达后
 			// 输入框会一直停在初始的禁用态，导致提交信息根本没法输入。
 			st := t.Status.Get()
-			return len(st.Conflicts) > 0 || stagedChangeCount(st) == 0
+			return len(st.Conflicts) > 0 || stagedCount.Get() == 0
 		})
 		ui.Row().Style(commitFooter).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(spaceXS), s.Align(s.Center)).Children(func() {
 				ui.Text("已暂存").Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
 				ui.Text(func() string {
-					return fmt.Sprint(stagedChangeCount(t.Status.Get()))
+					return fmt.Sprint(stagedCount.Get())
 				}).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
 				ui.Text("个文件").Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
-				ui.Show(func() bool {
-					n := 0
-					for _, f := range t.Status.Get().Unstaged {
-						if f.PartiallyStaged {
-							n++
-						}
-					}
-					return n > 0
-				}, func() {
+				ui.Show(func() bool { return partialStagedCount.Get() > 0 }, func() {
 					ui.Text(func() string {
-						n := 0
-						for _, f := range t.Status.Get().Unstaged {
-							if f.PartiallyStaged {
-								n++
-							}
-						}
-						return fmt.Sprintf("，%d 个部分暂存", n)
+						return fmt.Sprintf("，%d 个部分暂存", partialStagedCount.Get())
 					}).Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
 				})
 			})

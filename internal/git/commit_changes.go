@@ -14,88 +14,79 @@ func GetCommitChanges(repoPath, hash string) (models.CommitChanges, error) {
 		return models.CommitChanges{}, fmt.Errorf("提交哈希不能为空")
 	}
 
-	nameStatusOutput, err := Run(
+	// 单次 git show 同时输出 raw 与 numstat，-z 避免路径被转义或包含换行产生歧义。
+	output, err := Run(
 		repoPath,
 		"-c", "core.quotepath=false",
-		"show", "-M", "--pretty=format:", "--name-status", hash,
+		"show", "-M", "--pretty=format:", "--raw", "--numstat", "-z", hash,
 	)
 	if err != nil {
 		return models.CommitChanges{}, err
 	}
 
-	numstatOutput, err := Run(
-		repoPath,
-		"-c", "core.quotepath=false",
-		"show", "-M", "--pretty=format:", "--numstat", hash,
-	)
-	if err != nil {
-		return models.CommitChanges{}, err
-	}
-
-	return mergeCommitChanges(
-		parseCommitNameStatus(nameStatusOutput),
-		parseCommitNumstat(numstatOutput),
-	), nil
+	return parseCommitShowChanges(output), nil
 }
 
-func parseCommitNameStatus(output string) map[string]string {
+// parseCommitShowChanges 解析 git show --raw --numstat -z 的合并输出：
+// 先是一段以 ':' 开头的 raw 记录（记录头与路径以 NUL 分隔，重命名/复制后跟旧、新两个路径），
+// 随后是 numstat 记录（普通文件为 "add\tdel\tpath"，重命名会拆成
+// "add\tdel\t" + 旧路径 + 新路径 三个 NUL 字段）。
+func parseCommitShowChanges(output string) models.CommitChanges {
 	statusByPath := make(map[string]string)
-	for _, line := range strings.Split(output, "\n") {
-		line = strings.TrimSuffix(line, "\r")
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-
-		fields := strings.Split(line, "\t")
-		if len(fields) < 2 {
-			continue
-		}
-
-		statusCode := fields[0]
-		path := fields[1]
-		if strings.HasPrefix(statusCode, "R") || strings.HasPrefix(statusCode, "C") {
-			if len(fields) >= 3 {
-				path = fields[2]
-			}
-		}
-
-		path = unquoteGitPath(strings.TrimSpace(path))
-		if path == "" {
-			continue
-		}
-		statusByPath[path] = mapNameStatusCode(statusCode)
-	}
-	return statusByPath
-}
-
-func parseCommitNumstat(output string) []models.CommitFileChange {
 	files := make([]models.CommitFileChange, 0)
-	for _, line := range strings.Split(output, "\n") {
-		line = strings.TrimSuffix(line, "\r")
-		line = strings.TrimSpace(line)
-		if line == "" {
+	tokens := strings.Split(output, "\x00")
+	inRaw := true
+	for i := 0; i < len(tokens); i++ {
+		token := tokens[i]
+		if token == "" {
 			continue
 		}
-
-		fields := strings.Split(line, "\t")
-		if len(fields) != 3 {
+		if inRaw && strings.HasPrefix(token, ":") {
+			fields := strings.Fields(token[1:])
+			if len(fields) < 5 || fields[4] == "" {
+				continue
+			}
+			code := fields[4]
+			if code[0] == 'R' || code[0] == 'C' {
+				if i+2 < len(tokens) {
+					if path := tokens[i+2]; path != "" {
+						statusByPath[path] = mapNameStatusCode(code[:1])
+					}
+					i += 2
+				}
+				continue
+			}
+			if i+1 < len(tokens) {
+				if path := tokens[i+1]; path != "" {
+					statusByPath[path] = mapNameStatusCode(code[:1])
+				}
+				i++
+			}
 			continue
 		}
-
-		path := unquoteGitPath(strings.TrimSpace(fields[2]))
+		inRaw = false
+		parts := strings.SplitN(token, "\t", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		path := parts[2]
+		if path == "" {
+			if i+2 >= len(tokens) {
+				break
+			}
+			path = tokens[i+2]
+			i += 2
+		}
 		if path == "" {
 			continue
 		}
-
-		additions, deletions := parseNumstatCount(fields[0]), parseNumstatCount(fields[1])
 		files = append(files, models.CommitFileChange{
 			Path:      path,
-			Additions: additions,
-			Deletions: deletions,
+			Additions: parseNumstatCount(parts[0]),
+			Deletions: parseNumstatCount(parts[1]),
 		})
 	}
-	return files
+	return mergeCommitChanges(statusByPath, files)
 }
 
 func parseNumstatCount(raw string) int {
@@ -142,6 +133,7 @@ func mergeCommitChanges(statusByPath map[string]string, numstatFiles []models.Co
 	files := make([]models.CommitFileChange, 0, len(numstatFiles))
 	totalAdditions := 0
 	totalDeletions := 0
+	seen := make(map[string]struct{}, len(numstatFiles))
 
 	for _, file := range numstatFiles {
 		status, ok := statusByPath[file.Path]
@@ -150,19 +142,13 @@ func mergeCommitChanges(statusByPath map[string]string, numstatFiles []models.Co
 		}
 		file.Status = status
 		files = append(files, file)
+		seen[file.Path] = struct{}{}
 		totalAdditions += file.Additions
 		totalDeletions += file.Deletions
 	}
 
 	for path, status := range statusByPath {
-		found := false
-		for _, file := range files {
-			if file.Path == path {
-				found = true
-				break
-			}
-		}
-		if found {
+		if _, ok := seen[path]; ok {
 			continue
 		}
 		files = append(files, models.CommitFileChange{

@@ -69,6 +69,8 @@ func parseRemoteHost(rawURL string) (host string, protocol string) {
 
 func ClearHTTPCredentials(hosts []string) (models.CredentialClearResult, error) {
 	result := models.CredentialClearResult{}
+	// 清理前先丢弃缓存，确保后续检查重新执行真实的凭据查询。
+	InvalidateHTTPCredentialCache(hosts...)
 	if err := EnsureGlobalCredentialHelperManager(); err == nil {
 		result.HelperConfigured = true
 	}

@@ -2,18 +2,34 @@ package git
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/z-git-tools/mygo/internal/models"
 )
 
-func GetTags(repoPath string) ([]models.TagInfo, error) {
-	if !HasCommits(repoPath) {
-		return []models.TagInfo{}, nil
-	}
+const (
+	remoteTagTimeout         = 15 * time.Second
+	remoteTagCacheTTL        = 60 * time.Second
+	remoteTagCacheFailureTTL = 15 * time.Second
+)
 
+type remoteTagCacheEntry struct {
+	index   map[string][]string
+	expires time.Time
+}
+
+var remoteTagCache = struct {
+	mu      sync.Mutex
+	entries map[string]remoteTagCacheEntry
+}{entries: make(map[string]remoteTagCacheEntry)}
+
+func GetTags(repoPath string) ([]models.TagInfo, error) {
+	// for-each-ref 在空仓库里同样返回空输出，无需先探测 HEAD。
 	output, err := Run(
 		repoPath,
 		"for-each-ref",
@@ -79,6 +95,29 @@ func GetRemoteTagIndex(repoPath string) (map[string][]string, error) {
 	return loadRemoteTagIndex(repoPath)
 }
 
+// InvalidateRemoteTagCache 在 fetch/push/删除标签或修改远程后丢弃某仓库的远程标签缓存。
+func InvalidateRemoteTagCache(repoPath string) {
+	key := remoteTagCacheKey(repoPath)
+	remoteTagCache.mu.Lock()
+	delete(remoteTagCache.entries, key)
+	remoteTagCache.mu.Unlock()
+}
+
+func remoteTagCacheKey(repoPath string) string {
+	if abs, err := filepath.Abs(repoPath); err == nil {
+		return filepath.Clean(abs)
+	}
+	return filepath.Clean(repoPath)
+}
+
+func cloneRemoteTagIndex(index map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(index))
+	for name, remotes := range index {
+		out[name] = append([]string(nil), remotes...)
+	}
+	return out
+}
+
 func CreateTag(repoPath, name, message string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -97,6 +136,7 @@ func DeleteTag(repoPath, name string, deleteRemote bool) error {
 	if name == "" {
 		return fmt.Errorf("标签名称不能为空")
 	}
+	defer InvalidateRemoteTagCache(repoPath)
 
 	var remoteNames []string
 	if deleteRemote {
@@ -133,14 +173,31 @@ func ListRemotesWithTag(repoPath, name string) ([]string, error) {
 }
 
 func loadRemoteTagIndex(repoPath string) (map[string][]string, error) {
+	key := remoteTagCacheKey(repoPath)
+	remoteTagCache.mu.Lock()
+	if entry, ok := remoteTagCache.entries[key]; ok {
+		if time.Now().Before(entry.expires) {
+			index := cloneRemoteTagIndex(entry.index)
+			remoteTagCache.mu.Unlock()
+			return index, nil
+		}
+		delete(remoteTagCache.entries, key)
+	}
+	remoteTagCache.mu.Unlock()
+
 	remotes, err := GetRemotes(repoPath)
 	if err != nil {
 		return nil, err
 	}
 
 	index := make(map[string][]string)
+	complete := true
 	for _, remote := range remotes {
-		output := RunOptional(repoPath, "ls-remote", "--tags", remote.Name)
+		output, err := RunWithTimeout(repoPath, remoteTagTimeout, "ls-remote", "--tags", remote.Name)
+		if err != nil {
+			complete = false
+			continue
+		}
 		for _, line := range strings.Split(output, "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" {
@@ -159,6 +216,17 @@ func loadRemoteTagIndex(repoPath string) (map[string][]string, error) {
 			index[tagName] = appendUnique(index[tagName], remote.Name)
 		}
 	}
+
+	ttl := remoteTagCacheTTL
+	if !complete {
+		ttl = remoteTagCacheFailureTTL
+	}
+	remoteTagCache.mu.Lock()
+	remoteTagCache.entries[key] = remoteTagCacheEntry{
+		index:   cloneRemoteTagIndex(index),
+		expires: time.Now().Add(ttl),
+	}
+	remoteTagCache.mu.Unlock()
 	return index, nil
 }
 
@@ -184,5 +252,8 @@ func PushTag(repoPath, remote, name string) error {
 		return err
 	}
 	_, err := Run(repoPath, "push", remote, name)
+	if err == nil {
+		InvalidateRemoteTagCache(repoPath)
+	}
 	return err
 }

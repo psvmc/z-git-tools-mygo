@@ -1,22 +1,24 @@
 package git
 
-import "strings"
+import (
+	"strings"
+	"sync/atomic"
+)
 
-var appDefaultMainBranch = DefaultBranch
+var appDefaultMainBranch atomic.Value // string
 
 // SetAppDefaultMainBranch updates the branch name used for git init and branch fallbacks in this process.
 func SetAppDefaultMainBranch(name string) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		appDefaultMainBranch = DefaultBranch
-		return
+		name = DefaultBranch
 	}
-	appDefaultMainBranch = name
+	appDefaultMainBranch.Store(name)
 }
 
 func resolvedDefaultMainBranch() string {
-	if appDefaultMainBranch == "" {
-		return DefaultBranch
+	if v, ok := appDefaultMainBranch.Load().(string); ok && v != "" {
+		return v
 	}
-	return appDefaultMainBranch
+	return DefaultBranch
 }

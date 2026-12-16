@@ -21,6 +21,7 @@ type Store struct {
 	AutoRefreshIntervalSec int      `json:"autoRefreshIntervalSec"`
 	DefaultMainBranch      string   `json:"defaultMainBranch"`
 	SkippedUpdateVersion   string   `json:"skippedUpdateVersion,omitempty"`
+	CloneParentDir         string   `json:"cloneParentDir,omitempty"`
 }
 
 func NewStore() (*Store, error) {
@@ -54,23 +55,72 @@ func (s *Store) save() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.filePath, data, 0o644)
+	return writeFileAtomic(s.filePath, data, 0o644)
+}
+
+// writeFileAtomic 先写同目录临时文件并落盘，再替换目标文件，避免中途崩溃留下半截 JSON。
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 func (s *Store) AddRecentRepo(path string) error {
+	return s.AddRecentRepos([]string{path})
+}
+
+// AddRecentRepos 按顺序把多个仓库移到最近列表最前面，并只写一次配置文件。
+func (s *Store) AddRecentRepos(paths []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	filtered := make([]string, 0, len(s.Recent)+1)
-	for _, item := range s.Recent {
-		if item != path {
-			filtered = append(filtered, item)
+	if len(paths) == 0 {
+		return nil
+	}
+	recent := s.Recent
+	for _, path := range paths {
+		filtered := make([]string, 0, len(recent)+1)
+		for _, item := range recent {
+			if item != path {
+				filtered = append(filtered, item)
+			}
 		}
+		recent = append([]string{path}, filtered...)
 	}
-	s.Recent = append([]string{path}, filtered...)
-	if len(s.Recent) > maxRecentRepos {
-		s.Recent = s.Recent[:maxRecentRepos]
+	if len(recent) > maxRecentRepos {
+		recent = recent[:maxRecentRepos]
 	}
+	s.Recent = recent
 	return s.save()
 }
 
@@ -150,9 +200,25 @@ func (s *Store) GetSkippedUpdateVersion() string {
 func (s *Store) SetSkippedUpdateVersion(version string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.load(); err != nil && !os.IsNotExist(err) {
-		return err
-	}
 	s.SkippedUpdateVersion = strings.TrimSpace(version)
+	return s.save()
+}
+
+// GetCloneParentDir 返回上次克隆仓库时使用的目标目录。
+func (s *Store) GetCloneParentDir() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.TrimSpace(s.CloneParentDir)
+}
+
+// SetCloneParentDir 记住克隆目标目录，下次打开克隆弹窗时作为默认值。
+func (s *Store) SetCloneParentDir(path string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	path = strings.TrimSpace(path)
+	if path == s.CloneParentDir {
+		return nil
+	}
+	s.CloneParentDir = path
 	return s.save()
 }

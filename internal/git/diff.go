@@ -10,8 +10,9 @@ import (
 
 // GetFileDiff 返回单个文件的 diff 文本。
 // staged=true 时对比索引与 HEAD（已暂存）；否则对比工作区与索引（待暂存）。
-// 未跟踪文件会以相对 /dev/null 的形式展示完整内容。
-func GetFileDiff(repoPath, filePath string, staged bool) (string, error) {
+// untracked 由调用方已知为未跟踪时直接走 --no-index，省一次 ls-files 子进程；
+// 未知时仍查询索引确认。未跟踪文件会以相对 /dev/null 的形式展示完整内容。
+func GetFileDiff(repoPath, filePath string, staged, untracked bool) (string, error) {
 	if strings.TrimSpace(filePath) == "" {
 		return "", fmt.Errorf("文件路径不能为空")
 	}
@@ -25,6 +26,9 @@ func GetFileDiff(repoPath, filePath string, staged bool) (string, error) {
 	if staged {
 		args := append([]string{"-c", "core.quotepath=false", "diff", "--cached", "--"}, filePath)
 		return runDiff(repoPath, args...)
+	}
+	if untracked {
+		return diffUntracked(repoPath, filePath)
 	}
 
 	tracked, err := Run(repoPath, "ls-files", "--", filePath)

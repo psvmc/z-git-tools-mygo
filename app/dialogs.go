@@ -90,28 +90,59 @@ func (a *App) mountDialogs() {
 
 func (a *App) cloneDialog() {
 	ui.Dialog(a.dialogClone, func(panel ui.Element) {
-		dialogBounds(panel, 520, 0)
+		dialogBounds(panel, 620, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("克隆远程仓库")
-		ui.Text("克隆远程仓库").Style(dlgTitle)
-		ui.Text("将远程仓库克隆到本地目录。文件夹名称留空时使用仓库名。").Style(smallText)
-		formRow("仓库地址", func() {
-			ui.TextInput(a.cloneURL).Placeholder("https://github.com/user/repo.git").Style(formInput)
-		})
-		formRow("目标目录", func() {
-			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
-				ui.TextInput(a.cloneParent).Style(s.Grow(1))
-				ui.Button("浏览…").Style(plainButtonStyle).OnClick(func() {
-					a.pickDirectory("选择克隆目标目录", func(path string) { a.cloneParent.Set(path) })
-				})
+		submit := func() {
+			if strings.TrimSpace(a.cloneURL.Peek()) == "" || strings.TrimSpace(a.cloneParent.Peek()) == "" {
+				return
+			}
+			a.cloneRepository(a.cloneURL.Peek(), a.cloneParent.Peek(), a.cloneFolder.Peek())
+		}
+
+		// 标题区：图标徽章 + 标题/说明。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconClone).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("克隆远程仓库").Style(dlgTitle)
+				ui.Text("将远程仓库克隆到本地目录，文件夹名称留空时自动使用仓库名。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
 			})
 		})
-		formRow("文件夹名称", func() {
-			ui.TextInput(a.cloneFolder).Placeholder("留空则自动使用仓库名").Style(formInput)
+		dialogSection(iconClone, "远程地址", "支持 HTTPS / SSH 地址，例如 https://github.com/user/repo.git。", func() {
+			ui.TextInput(a.cloneURL).Placeholder("https://github.com/user/repo.git").
+				OnSubmit(submit).Style(settingsInput, s.Width(s.Fill)).Focus()
 		})
-		dialogButtons(func() { a.dialogClone.Set(false) }, "克隆", func() {
-			a.cloneRepository(a.cloneURL.Peek(), a.cloneParent.Peek(), a.cloneFolder.Peek())
-		}, func() bool {
+		dialogSection(iconFolder, "本地目录", "会记住本次设置的目标目录，下次打开克隆弹窗时自动沿用。", func() {
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("目标目录").Style(
+					s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+				)
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+				).Children(func() {
+					ui.TextInput(a.cloneParent).OnSubmit(submit).
+						Style(settingsInput, s.Grow(1), s.MinWidth(0))
+					browse := toneButton("浏览", toneSoft, iconFolder)
+					browse.OnClick(func() {
+						a.pickDirectory("选择克隆目标目录", func(path string) { a.cloneParent.Set(path) })
+					})
+				})
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("文件夹名称").Style(
+					s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+				)
+				ui.TextInput(a.cloneFolder).Placeholder("留空则自动使用仓库名").
+					OnSubmit(submit).Style(settingsInput, s.Width(s.Fill))
+			})
+		})
+		dialogButtons(func() { a.dialogClone.Set(false) }, "克隆", submit, func() bool {
 			// 绑定的禁用判断要用 Get 建立依赖，Peek 会让按钮一直停在打开时的状态。
 			return strings.TrimSpace(a.cloneURL.Get()) == "" || strings.TrimSpace(a.cloneParent.Get()) == ""
 		})
@@ -120,10 +151,9 @@ func (a *App) cloneDialog() {
 
 func (a *App) pushDialog() {
 	ui.Dialog(a.dialogPush, func(panel ui.Element) {
-		dialogBounds(panel, 760, 560)
+		dialogBounds(panel, 780, 560)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("推送")
-		ui.Text("推送到远程").Style(dlgTitle)
 		t := a.active()
 		selectedCount := ui.NewMemo(func() int {
 			n := 0
@@ -134,55 +164,127 @@ func (a *App) pushDialog() {
 			}
 			return n
 		})
+
+		// 标题区：图标徽章 + 标题/说明。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconPush).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("推送到远程").Style(dlgTitle)
+				ui.Text("选择远程仓库与要推送的分支，可按需推送标签或强制推送。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			})
+		})
 		if t != nil {
 			names := remoteNames(t.Remotes.Peek())
-			formRow("远程", func() {
-				ui.Row().Style(dialogRow).Children(func() {
-					ui.Select(a.pushRemote, names).Style(s.Width(220), s.Cursor(s.CursorPointer))
-					ui.Text(func() string { return a.pushRemote.Get() }).Style(smallText)
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+				s.Padding(10, 12), s.Radius(radiusLG), s.BorderWidth(1),
+				s.BorderColor(colHairline), s.Background(colSidebar),
+			).Children(func() {
+				ui.Column().Style(s.Gap(spaceXS), s.Width(280), s.NoShrink(true)).Children(func() {
+					ui.Text("远程仓库").Style(
+						s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+					)
+					ui.Select(a.pushRemote, names).Style(
+						s.Width(s.Fill), s.Height(32), s.Cursor(s.CursorPointer),
+					)
 				})
-			})
-			ui.Row().Style(dialogRow).Children(func() {
-				ui.Button("全选").Style(plainButtonStyle).OnClick(func() {
+				ui.Spacer()
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS), s.Height(22), s.Padding(0, 8),
+					s.Radius(radiusPill), s.Background(colAccentDim), s.TextColor(s.Palette.Accent),
+					s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.NoShrink(true),
+				).Children(func() {
+					ui.Box().Style(s.Width(5), s.Height(5), s.Radius(radiusPill), s.Background(s.Palette.Accent))
+					ui.Text(func() string { return fmt.Sprintf("已选 %d 个分支", selectedCount.Get()) })
+				})
+				all := toneMiniButton("全选", toneSoft)
+				all.OnClick(func() {
 					for _, r := range a.pushRows {
 						r.selected.Set(true)
 					}
 				})
-				ui.Button("全不选").Style(plainButtonStyle).OnClick(func() {
+				none := toneMiniButton("全不选", toneSoft)
+				none.OnClick(func() {
 					for _, r := range a.pushRows {
 						r.selected.Set(false)
 					}
 				})
-				ui.Spacer()
-				ui.Text(func() string { return fmt.Sprintf("已选择 %d 个分支", selectedCount.Get()) }).Style(smallText)
 			})
-			ui.Row().Style(panelHeader).Children(func() {
-				ui.Text("").Style(s.Width(24))
-				ui.Text("本地分支").Style(s.Width(200), s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted))
-				ui.Text("远程分支").Style(s.Width(220), s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted))
-				ui.Text("跟踪").Style(s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted))
-			})
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					ui.For(a.pushRows, func(r *pushRow) string { return r.local }, func(r *pushRow) {
-						ui.Row().Style(fileRowStyle, s.Padding(2, 6)).Children(func() {
+			// 分支列表使用固定行高 List 虚拟化：分支很多时也只构建可见行。
+			ui.Show(func() bool { return len(a.pushRows) > 0 }, func() {
+				ui.Column().Style(
+					s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+					s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+					s.Background(s.Palette.Surface),
+				).Children(func() {
+					ui.Row().Style(
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+						s.Height(30), s.Padding(0, 10), s.BorderWidth(0, 0, 0.5, 0),
+						s.BorderColor(colHairline), s.Background(colSidebar), s.NoShrink(true),
+					).Children(func() {
+						ui.Text("").Style(s.Width(24))
+						ui.Text("本地分支").Style(s.Grow(1), s.FontSize(fontSizeXS),
+							s.FontWeight(s.Semibold), s.TextColor(colMuted))
+						ui.Text("远程分支").Style(s.Width(240), s.FontSize(fontSizeXS),
+							s.FontWeight(s.Semibold), s.TextColor(colMuted))
+						ui.Row().Style(s.Width(44), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Text("跟踪").Style(s.FontSize(fontSizeXS),
+								s.FontWeight(s.Semibold), s.TextColor(colMuted))
+						})
+					})
+					ui.List(a.pushRows, func(r *pushRow) string { return r.local }, func(r *pushRow, _ ui.ListRow) {
+						ui.Row().Style(s.Width(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 							ui.Row().Style(checkBox).Checked(r.selected).
 								OnClick(func() { r.selected.Set(!r.selected.Peek()) }).Children(func() {
 								ui.Show(func() bool { return r.selected.Get() }, func() {
 									ui.Icon(iconCheck).Style(s.Width(10), s.Height(10), s.TextColor(s.Palette.AccentText))
 								})
 							})
-							ui.Text(r.local).Style(s.Width(200), s.FontSize(fontSizeSM), s.SingleLine(true))
-							ui.TextInput(r.remote).Style(s.Width(220), s.FontSize(fontSizeSM))
+						})
+						ui.Text(r.local).Style(
+							s.Grow(1), s.MinWidth(0), s.FontSize(fontSizeSM),
+							s.TextColor(func() s.Color {
+								if r.selected.Get() {
+									return s.Palette.Text
+								}
+								return colSecondary
+							}),
+							s.SingleLine(true), s.MaxLines(1),
+						).Tooltip(r.local)
+						ui.TextInput(r.remote).Style(pushRemoteInput)
+						ui.Row().Style(s.Width(44), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 							ui.Checkbox(r.track, "").Style(s.Cursor(s.CursorPointer))
 						})
-					})
+					}).RowHeight(pushRowHeight).RowStyle(pushRowStyle).
+						RowLabel(func(r *pushRow) string { return r.local }).
+						Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+				})
+			}, func() {
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center),
+					s.Gap(spaceSM), s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+					s.Background(colSidebar)).Children(func() {
+					ui.Icon(iconBranch).Style(s.Width(26), s.Height(26), s.TextColor(colMuted))
+					ui.Text("没有可推送的本地分支").Style(
+						s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+					)
 				})
 			})
-			ui.Row().Style(dialogRow).Children(func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Width(s.Fill),
+				s.Padding(8, 10), s.Radius(radiusMD), s.BorderWidth(1),
+				s.BorderColor(colHairline), s.Background(colSidebar),
+			).Children(func() {
 				ui.Checkbox(a.pushTags, "推送所有标签").Style(s.Cursor(s.CursorPointer))
 				ui.Checkbox(a.pushForce, "强制推送").Style(s.Cursor(s.CursorPointer))
-				ui.Text("强制推送使用 --force-with-lease").Style(smallText)
+				ui.Spacer()
+				ui.Text("强制推送使用 --force-with-lease").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(1))
 			})
 		} else {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
@@ -215,55 +317,118 @@ func remoteNames(list []models.RemoteInfo) []string {
 
 func (a *App) remoteSettingsDialog() {
 	ui.Dialog(a.dialogRemoteSettings, func(panel ui.Element) {
-		dialogBounds(panel, 620, 560)
-		panel.Style(s.Gap(spaceLG))
+		dialogBounds(panel, 760, 540)
+		panel.Style(s.Gap(spaceMD))
 		panel.Label("仓库设置")
+		t := a.active()
 
-		// 标题区：图标徽章 + 标题 + 说明，和设置类弹窗的设计语言一致。
-		ui.Row().Style(dialogRow).Children(func() {
+		// 标题区：图标徽章 + 标题/说明 + 当前仓库徽标。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Width(s.Fill)).Children(func() {
 			ui.Row().Style(
-				s.Width(36), s.Height(36), s.Radius(radiusLG),
-				s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center),
+				s.Width(40), s.Height(40), s.Radius(radiusLG),
+				s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			).Children(func() {
-				ui.Icon(iconFetch).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
+				ui.Icon(iconFetch).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
 			})
-			ui.Column().Style(s.Gap(spaceXS)).Children(func() {
+			ui.Column().Style(s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text("远程仓库").Style(dlgTitle)
-				ui.Text("管理此仓库的远程地址；名称与地址均不能为空，修改名称会先删除旧远程再添加。").Style(smallText)
+				ui.Text("管理此仓库的远程地址；名称与地址均不能为空，修改名称会先移除旧远程再重新添加。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
 			})
+			if t != nil {
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS), s.Height(24), s.Padding(0, 8),
+					s.Radius(radiusPill), s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
+					s.NoShrink(true),
+				).Children(func() {
+					ui.Icon(iconFolder).Style(s.Width(12), s.Height(12), s.TextColor(colMuted))
+					ui.Text(t.Name).Style(
+						s.FontSize(fontSizeXS), s.TextColor(colSecondary),
+						s.SingleLine(true), s.MaxLines(1), s.MaxWidth(180),
+					)
+				}).Tooltip(t.Path)
+			}
 		})
 
-		// 每个远程做成独立卡片：顶部是名称与删除，内部是带边框的名称/地址输入框。
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceMD)).Children(func() {
+		// 每个远程做成独立卡片：顶部是名称与删除，内部是统一描边的名称/地址输入框。
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceMD), s.Padding(0, 2)).Children(func() {
 				// 打开时焦点落在第一张卡片的地址框：AutoFocus 只在首次显示时触发一次，
 				// 且仅挂在第一行，避免多行时互相抢焦点。
 				focusURL := true
 				ui.For(a.remoteRows, func(r *remoteRowState) string { return fmt.Sprint(r) }, func(r *remoteRowState) {
 					ui.Show(func() bool { return !r.deleted.Get() }, func() {
 						ui.Column().Style(remoteCardStyle).Children(func() {
-							ui.Row().Style(dialogRow).Children(func() {
-								ui.Icon(iconFetch).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent))
-								ui.Text(func() string {
-									if n := strings.TrimSpace(r.name.Get()); n != "" {
-										return n
-									}
-									return "新远程"
-								}).Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-								del := toneMiniButton("删除", toneDanger)
+							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+								ui.Row().Style(
+									s.Width(30), s.Height(30), s.Radius(radiusSM),
+									s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+								).Children(func() {
+									ui.Icon(iconFetch).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent))
+								})
+								ui.Column().Style(s.Gap(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.MinWidth(0)).Children(func() {
+										ui.Text(func() string {
+											if n := strings.TrimSpace(r.name.Get()); n != "" {
+												return n
+											}
+											return "新远程"
+										}).Style(
+											s.FontSize(fontSizeMD), s.FontWeight(s.Semibold),
+											s.SingleLine(true), s.MaxLines(1),
+										)
+										if r.original == "" {
+											ui.Row().Style(
+												s.Direction(s.Horizontal), s.Align(s.Center), s.Height(18), s.Padding(0, 6),
+												s.Radius(radiusPill), s.Background(colInfoBg), s.TextColor(colInfoText),
+												s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.NoShrink(true),
+											).Children(func() {
+												ui.Text("新建")
+											})
+										}
+									})
+									ui.Text(func() string {
+										if r.original == "" {
+											return "填写名称与地址后点击保存"
+										}
+										return "已配置的远程仓库"
+									}).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+								})
+								del := ui.Row().Style(
+									s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS),
+									s.Height(26), s.Padding(0, 8), s.Radius(radiusSM), s.Cursor(s.CursorPointer),
+									btnBorder, btnBorderLine(toneDanger.border), s.Background(s.Transparent),
+									s.TextColor(toneDanger.text), s.FontSize(fontSizeXS), btnFontWeight,
+									s.Hover(s.Background(toneDanger.bg), s.BorderColor(toneDanger.borderHover)),
+									s.Pressed(s.Background(toneDanger.bgPressed)),
+								).Label("删除远程仓库").Tooltip("移除该远程仓库").Children(func() {
+									ui.Icon(iconTrash).Style(s.Width(12), s.Height(12), s.TextColor(toneDanger.text))
+									ui.Text("删除")
+								})
 								del.OnClick(func() { r.deleted.Set(true) })
 							})
-							formRow("名称", func() {
-								ui.TextInput(r.name).Placeholder("例如 origin").Style(formInput)
-							})
-							formRow("地址", func() {
-								url := ui.TextInput(r.url).Placeholder("https://github.com/user/repo.git").Style(formInput)
-								if focusURL {
-									// Focus 对尚未显示的控件会延后到它出现时再取焦点，
-									// 适合包在 Show 里的卡片；仅第一行，避免多行抢焦点。
-									url.Focus()
-									focusURL = false
-								}
+							ui.Row().Style(
+								s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(spaceMD), s.Width(s.Fill),
+							).Children(func() {
+								ui.Column().Style(s.Gap(spaceXS), s.Width(190), s.NoShrink(true)).Children(func() {
+									ui.Text("名称").Style(
+										s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+									)
+									ui.TextInput(r.name).Placeholder("例如 origin").Style(settingsInput, s.Width(s.Fill))
+								})
+								ui.Column().Style(s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).Children(func() {
+									ui.Text("地址").Style(
+										s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+									)
+									urlInput := ui.TextInput(r.url).Placeholder("https://github.com/user/repo.git").
+										Style(settingsInput, s.Width(s.Fill))
+									if focusURL {
+										// Focus 对尚未显示的控件会延后到它出现时再取焦点，
+										// 适合包在 Show 里的卡片；仅第一行，避免多行抢焦点。
+										urlInput.Focus()
+										focusURL = false
+									}
+								})
 							})
 						})
 					})
@@ -277,11 +442,17 @@ func (a *App) remoteSettingsDialog() {
 					}
 					return true
 				}, func() {
-					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center),
-						s.Gap(spaceSM), s.Padding(24, 12)).Children(func() {
-						ui.Icon(iconFetch).Style(s.Width(28), s.Height(28), s.TextColor(colMuted))
+					ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center),
+						s.Gap(spaceSM), s.Padding(36, 12), s.Radius(radiusLG),
+						s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar)).Children(func() {
+						ui.Row().Style(
+							s.Width(44), s.Height(44), s.Radius(radiusXL), s.Background(colAccentDim),
+							s.Align(s.Center), s.Justify(s.Center),
+						).Children(func() {
+							ui.Icon(iconFetch).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent))
+						})
 						ui.Text("还没有远程仓库").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Medium), s.TextColor(colSecondary))
-						ui.Text("点击下方「添加远程仓库」开始配置").Style(smallText)
+						ui.Text("点击左下角「添加远程仓库」开始配置").Style(smallText)
 					})
 				})
 			})
@@ -299,14 +470,23 @@ func (a *App) remoteSettingsDialog() {
 	})
 }
 
-// dialogSection 是参考项目设置弹窗里的“标题 + 说明 + 控件”分区。
-// 分区之间留线条与留白，长表单扫读时能一眼分清段落。
-func dialogSection(title, hint string, content func()) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceSM), s.Padding(10, 0, 0, 0),
-		s.BorderWidth(0.5, 0, 0, 0), s.BorderColor(colHairline)).Children(func() {
-		ui.Text(title).Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
+// dialogSection 是设置弹窗里的“图标标题 + 说明 + 控件”卡片分区。
+func dialogSection(icon *ui.SVG, title, hint string, content func()) {
+	ui.Column().Style(
+		s.Width(s.Fill), s.Gap(spaceSM), s.Padding(14),
+		s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
+	).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
+			ui.Row().Style(
+				s.Width(26), s.Height(26), s.Radius(radiusSM), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent))
+			})
+			ui.Text(title).Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
+		})
 		if hint != "" {
-			ui.Text(hint).Style(s.FontSize(fontSizeSM), s.TextColor(colMuted), s.MaxLines(3))
+			ui.Text(hint).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(3))
 		}
 		content()
 	})
@@ -314,54 +494,149 @@ func dialogSection(title, hint string, content func()) {
 
 func (a *App) systemSettingsDialog() {
 	ui.Dialog(a.dialogSysSettings, func(panel ui.Element) {
-		dialogBounds(panel, 560, 0)
-		panel.Style(s.Gap(spaceLG))
+		dialogBounds(panel, 780, 0)
+		panel.Style(s.Gap(spaceMD))
 		panel.Label("系统设置")
-		ui.Text("系统设置").Style(dlgTitle)
-		dialogSection("主题", "", func() {
-			ui.RadioGroup(func() {
-				ui.Radio(a.sysTheme, "light", "亮色").Style(s.Cursor(s.CursorPointer))
-				ui.Radio(a.sysTheme, "dark", "暗色").Style(s.Cursor(s.CursorPointer))
-			}).Style(s.Direction(s.Horizontal), s.Gap(spaceLG))
-		})
-		dialogSection("自动刷新间隔", "定时刷新所有已打开仓库标签本地状态的间隔（秒），最小 3 秒。", func() {
-			ui.Row().Style(dialogRow).Children(func() {
-				ui.TextInput(a.sysInterval).Style(s.Width(120))
-				ui.Text("秒").Style(smallText)
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconSettings).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("系统设置").Style(dlgTitle)
+				ui.Text("调整界面主题、刷新频率、默认编辑器与软件更新").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
 			})
 		})
-		dialogSection("默认文件编辑器", "冲突文件双击时将使用此编辑器打开。请填写可执行文件路径。", func() {
-			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
-				ui.TextInput(a.sysEditor).Placeholder("例如 C:\\Program Files\\...\\Code.exe").Style(s.Grow(1))
-				ui.Button("浏览").Style(
-					s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-					btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
-					s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
-					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
-				).OnClick(func() { a.checkEditorPath() })
-			})
-		})
-		dialogSection("软件更新", "当前版本 v"+Version+"。检查 GitHub Releases 是否有新版本，下载完成后应用会自动重启。", func() {
-			ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
-				ui.Button("检查更新").Style(
-					s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-					btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
-					s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
-					s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
-				).OnClick(func() {
-					a.dialogSysSettings.Set(false)
-					a.checkUpdate(true)
-				})
-				ui.Text(func() string {
-					if v := a.skippedUpdateVersion(); v != "" {
-						return "已跳过 v" + v
+		// 双列布局：充分使用弹窗宽度，同时明显降低纵向高度，避免内容超出弹窗。
+		ui.Row().Style(
+			s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(spaceMD), s.Width(s.Fill),
+		).Children(func() {
+			ui.Column().Style(
+				s.Direction(s.Vertical), s.Grow(1), s.Basis(s.Px(0)), s.MinWidth(0), s.Gap(spaceMD),
+			).Children(func() {
+				dialogSection(iconSun, "主题", "", func() {
+					themeCard := func(value, label, desc string, icon *ui.SVG) {
+						checked := func() bool { return a.sysTheme.Get() == value }
+						card := ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Grow(1),
+							s.Padding(10, 12), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
+							s.BorderWidth(1), s.BorderColor(func() s.Color {
+								if checked() {
+									return colAccentBorder
+								}
+								return colHairline
+							}),
+							s.Background(func() s.Color {
+								if checked() {
+									return colAccentSel
+								}
+								return s.Palette.Surface
+							}),
+							s.Hover(s.BorderColor(colAccentBorder), s.Background(colRowHover)),
+						).Children(func() {
+							ui.Row().Style(
+								s.Width(30), s.Height(30), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center),
+								s.Background(func() s.Color {
+									if checked() {
+										return colAccentDim
+									}
+									return colHover
+								}), s.NoShrink(true),
+							).Children(func() {
+								ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
+									if checked() {
+										return s.Palette.Accent
+									}
+									return colSecondary
+								}))
+							})
+							ui.Column().Style(s.Gap(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+								ui.Text(label).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+									s.TextColor(func() s.Color {
+										if checked() {
+											return s.Palette.Accent
+										}
+										return s.Palette.Text
+									}))
+								ui.Text(desc).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+							})
+							ui.Show(checked, func() {
+								ui.Icon(iconCheck).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent))
+							})
+						})
+						card.OnClick(func() { a.sysTheme.Set(value) })
 					}
-					return ""
-				}).Style(smallText)
+					ui.Row().Style(s.Direction(s.Horizontal), s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+						themeCard("light", "亮色", "明亮清爽", iconSun)
+						themeCard("dark", "暗色", "夜间护眼", iconMoon)
+					})
+				})
+				dialogSection(iconRefresh, "自动刷新间隔", "定时刷新所有已打开仓库标签本地状态的间隔（秒），最小 3 秒。", func() {
+					ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
+						ui.TextInput(a.sysInterval).Style(settingsInput, s.Width(120))
+						ui.Text("秒").Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
+						ui.Spacer()
+						for _, preset := range []struct{ label, value string }{
+							{"5 秒", "5"}, {"10 秒", "10"}, {"30 秒", "30"},
+						} {
+							p := preset
+							chip := toneMiniButton(p.label, toneSoft)
+							chip.OnClick(func() { a.sysInterval.Set(p.value) })
+						}
+					})
+				})
+			})
+			ui.Column().Style(
+				s.Direction(s.Vertical), s.Grow(1), s.Basis(s.Px(0)), s.MinWidth(0), s.Gap(spaceMD),
+			).Children(func() {
+				dialogSection(iconDoc, "默认文件编辑器", "冲突文件双击时将使用此编辑器打开。请填写可执行文件路径。", func() {
+					ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
+						ui.TextInput(a.sysEditor).Placeholder("例如 C:\\Program Files\\...\\Code.exe").
+							Style(settingsInput, s.Grow(1), s.MinWidth(0))
+						browse := toneButton("浏览", toneSoft, iconFolder)
+						browse.OnClick(func() { a.checkEditorPath() })
+					})
+				})
+				dialogSection(iconDownload, "软件更新", "检查 GitHub Releases 是否有新版本，下载完成后应用会自动重启。", func() {
+					ui.Row().Style(dialogRow, s.Width(s.Fill)).Children(func() {
+						ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS),
+							s.Height(24), s.Padding(0, 8), s.Radius(radiusSM), s.Background(colAccentDim),
+						).Children(func() {
+							ui.Icon(iconTag).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.Accent))
+							ui.Text("v"+Version).Style(
+								s.Font("monospace"), s.FontSize(fontSizeXS), s.FontWeight(s.Medium),
+								s.TextColor(s.Palette.Accent),
+							)
+						})
+						ui.Text("当前版本").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+						ui.Show(func() bool { return a.skippedUpdateVersion() != "" }, func() {
+							ui.Row().Style(
+								s.Direction(s.Horizontal), s.Align(s.Center), s.Height(20), s.Padding(0, 7),
+								s.Radius(radiusPill), s.Background(colWarnBg), s.TextColor(colWarnText),
+								s.FontSize(fontSizeXS), s.FontWeight(s.Medium),
+							).Children(func() {
+								ui.Text(func() string { return "已跳过 v" + a.skippedUpdateVersion() })
+							})
+						})
+						ui.Spacer()
+						check := toneButton("检查更新", toneSoft, iconRefresh)
+						check.OnClick(func() {
+							a.dialogSysSettings.Set(false)
+							a.checkUpdate(true)
+						})
+					})
+				})
 			})
 		})
 		// 版本号与作者署名并排放在底部：信息都在，又不会把弹窗撑高。
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+			s.Padding(10, 0, 0, 0), s.BorderWidth(0.5, 0, 0, 0), s.BorderColor(colHairline),
+		).Children(func() {
 			ui.Text("v"+Version).Style(s.Font("monospace"), s.FontSize(fontSizeXS), s.TextColor(colMuted))
 			ui.Text("·").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
 			ui.Text("作者").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
@@ -383,25 +658,72 @@ func (a *App) systemSettingsDialog() {
 
 func (a *App) defaultMainDialog() {
 	ui.Dialog(a.dialogDefaultMain, func(panel ui.Element) {
-		dialogBounds(panel, 460, 0)
+		dialogBounds(panel, 600, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("默认主分支")
-		ui.Text("默认主分支").Style(dlgTitle)
-		ui.Text("新建仓库与未配置上游时使用的主分支名；保存时会写入 git 全局 init.defaultBranch。").Style(smallText)
-		formRow("分支名称", func() {
-			ui.TextInput(a.defaultMainDraft).OnSubmit(func() { a.saveDefaultMainBranch(a.defaultMainDraft.Peek()) }).
-				Placeholder("main").Style(s.Width(220))
-		})
-		ui.Text(func() string {
-			g := a.defaultMainGlobal.Get()
-			if g == "" {
-				g = "（未设置）"
+		submit := func() {
+			if strings.TrimSpace(a.defaultMainDraft.Peek()) != "" {
+				a.saveDefaultMainBranch(a.defaultMainDraft.Peek())
 			}
-			return "当前 Git 全局 init.defaultBranch：" + g
-		}).Style(smallText)
-		dialogButtons(func() { a.dialogDefaultMain.Set(false) }, "保存", func() {
-			a.saveDefaultMainBranch(a.defaultMainDraft.Peek())
-		}, func() bool { return strings.TrimSpace(a.defaultMainDraft.Get()) == "" })
+		}
+
+		// 标题区：图标徽章 + 标题/说明。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconBranch).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("默认主分支").Style(dlgTitle)
+				ui.Text("新建仓库与未配置上游时使用的主分支名，保存时会同步写入 Git 全局配置。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			})
+		})
+		dialogSection(iconBranch, "分支名称", "一般保持 main 即可；兼容旧仓库时可选择 master。", func() {
+			ui.TextInput(a.defaultMainDraft).OnSubmit(submit).
+				Placeholder("main").Style(settingsInput, s.Width(s.Fill)).Focus()
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+				ui.Text("常用").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+				for _, name := range []string{"main", "master"} {
+					n := name
+					chip := toneMiniButton(n, toneSoft)
+					chip.Tooltip("使用 " + n)
+					chip.OnClick(func() { a.defaultMainDraft.Set(n) })
+				}
+			})
+		})
+		dialogSection(iconSettings, "Git 全局配置", "保存时会写入 git config --global init.defaultBranch，之后新建仓库默认使用该分支。", func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS),
+				s.Height(30), s.Padding(0, 10), s.Radius(radiusMD), s.Width(s.Fill),
+				s.BorderWidth(1), s.BorderColor(colHairline), s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Text("init.defaultBranch").Style(
+					s.Font("monospace"), s.FontSize(fontSizeXS), s.TextColor(colMuted),
+				)
+				ui.Text("=").Style(s.Font("monospace"), s.FontSize(fontSizeXS), s.TextColor(colMuted))
+				ui.Text(func() string {
+					g := strings.TrimSpace(a.defaultMainGlobal.Get())
+					if g == "" {
+						return "未设置"
+					}
+					return g
+				}).Style(
+					s.Font("monospace"), s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+					s.TextColor(func() s.Color {
+						if strings.TrimSpace(a.defaultMainGlobal.Get()) == "" {
+							return colWarnText
+						}
+						return s.Palette.Accent
+					}),
+				)
+			})
+		})
+		dialogButtons(func() { a.dialogDefaultMain.Set(false) }, "保存", submit, func() bool {
+			return strings.TrimSpace(a.defaultMainDraft.Get()) == ""
+		})
 	})
 }
 
@@ -548,21 +870,25 @@ func (a *App) commitDetailDialog() {
 				ui.Text("文件").Style(s.Grow(1), s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted))
 				ui.Text("增删").Style(s.Width(100), s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted))
 			})
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					for _, f := range d.Changes.Files {
-						f := f
-						row := ui.Row().Style(fileRowStyle).Children(func() {
-							ui.Text(fileStatusText(f.Status)).Style(s.Width(16), s.FontSize(fontSizeXS), s.FontWeight(s.Bold),
-								s.TextColor(fileStatusColor(f.Status)))
-							ui.Text(f.Path).Style(s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-							ui.Text(fmt.Sprintf("+%d -%d", f.Additions, f.Deletions)).Style(s.Width(100), s.FontSize(fontSizeXS))
-						})
-						row.OnClick(func() { a.openCommitFileDiff(t, d.Hash, f.Path) })
-						row.Tooltip(f.Path)
-					}
-				})
-			})
+			// 文件列表固定行高虚拟化，提交涉及大量文件时只构建可见行。
+			ui.List(d.Changes.Files, func(f models.CommitFileChange) string { return f.Path },
+				func(f models.CommitFileChange, r ui.ListRow) {
+					row := f
+					ui.Text(fileStatusText(row.Status)).Style(
+						s.Width(16), s.FontSize(fontSizeXS), s.FontWeight(s.Bold),
+						s.TextColor(fileStatusColor(row.Status)), s.NoShrink(true),
+					)
+					ui.Text(row.Path).Style(
+						s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+					)
+					ui.Text(fmt.Sprintf("+%d -%d", row.Additions, row.Deletions)).Style(
+						s.Width(100), s.FontSize(fontSizeXS), s.TextColor(colSecondary), s.NoShrink(true),
+					)
+					r.Element().OnClick(func() { a.openCommitFileDiff(t, d.Hash, row.Path) })
+					r.Element().Tooltip(row.Path)
+				}).RowHeight(30).RowStyle(commitFileRowStyle).
+				RowLabel(func(f models.CommitFileChange) string { return f.Path }).
+				Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
 		} else {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
 		}
@@ -682,21 +1008,24 @@ func (a *App) discardDialog() {
 		})
 		if t != nil {
 			ui.TextInput(a.discardSearch).Placeholder("搜索文件...").Style(s.Width(s.Fill))
-			candidates := func() []models.FileChange {
+			candidates := ui.NewMemoFunc(func() []models.FileChange {
 				st := t.Status.Get()
 				q := strings.ToLower(strings.TrimSpace(a.discardSearch.Get()))
-				var out []models.FileChange
-				for _, f := range append(append([]models.FileChange{}, st.Unstaged...), st.Untracked...) {
-					if q != "" && !strings.Contains(strings.ToLower(f.Path), q) {
-						continue
+				out := make([]models.FileChange, 0, len(st.Unstaged)+len(st.Untracked))
+				for _, list := range [][]models.FileChange{st.Unstaged, st.Untracked} {
+					for _, f := range list {
+						if q != "" && !strings.Contains(strings.ToLower(f.Path), q) {
+							continue
+						}
+						out = append(out, f)
 					}
-					out = append(out, f)
 				}
 				return out
-			}
+			}, nil)
+			candidateList := func() []models.FileChange { return candidates.Get() }
 			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					ui.For(candidates, func(f models.FileChange) string { return f.Path }, func(f models.FileChange) {
+					ui.For(candidateList, func(f models.FileChange) string { return f.Path }, func(f models.FileChange) {
 						on := func() bool { return a.discardSelected.Get()[f.Path] }
 						row := ui.Row().Style(fileRowStyle).Checked(on).Children(func() {
 							ui.Row().Style(checkBox).Checked(on).Children(func() {
@@ -726,7 +1055,7 @@ func (a *App) discardDialog() {
 			ui.Row().Style(dialogRow).Children(func() {
 				ui.Button("全选当前列表").Style(plainButtonStyle).OnClick(func() {
 					sel := map[string]bool{}
-					for _, f := range candidates() {
+					for _, f := range candidates.Get() {
 						sel[f.Path] = true
 					}
 					a.discardSelected.Set(sel)
@@ -808,32 +1137,74 @@ func (a *App) replaceTabDialog() {
 
 func (a *App) tabOrderDialog() {
 	ui.Dialog(a.dialogTabOrder, func(panel ui.Element) {
-		dialogBounds(panel, 520, 0)
+		dialogBounds(panel, 560, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("调整标签顺序")
-		ui.Text("调整标签顺序").Style(dlgTitle)
-		ui.Text("按住标签上下拖动，即可调整它们在顶部标签栏中的顺序，松开后立即生效。").Style(smallText)
+
+		// 标题区：图标徽章 + 标题/说明。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconSort).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("调整标签顺序").Style(dlgTitle)
+				ui.Text("拖动标签卡片即可改变它们在顶部标签栏中的先后顺序。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			})
+		})
+
+		// 操作提示已放在标题说明里，不再额外显示第二条提示条。
 		list := ui.List(a.tabs, func(t *Tab) string { return t.ID }, func(t *Tab, r ui.ListRow) {
-			ui.Icon(iconSort).Style(s.Width(14), s.Height(14), s.TextColor(colMuted))
+			isCurrent := func() bool { return a.activeID.Get() == t.ID }
+			ui.Row().Style(
+				s.Width(26), s.Height(26), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center),
+				s.NoShrink(true),
+				s.Background(func() s.Color {
+					if isCurrent() {
+						return colAccentDim
+					}
+					return colHover
+				}),
+			).Children(func() {
+				ui.Icon(iconSort).Style(s.Width(14), s.Height(14), s.TextColor(func() s.Color {
+					if isCurrent() {
+						return s.Palette.Accent
+					}
+					return colMuted
+				}))
+			})
 			ui.Text(func() string { return strconv.Itoa(r.Index() + 1) }).
-				Style(s.Width(16), s.FontSize(fontSizeXS), s.TextColor(colMuted))
-			ui.Column().Style(s.Direction(s.Vertical), s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Text(t.Name).Style(s.FontSize(fontSizeLG), s.FontWeight(s.Medium), s.SingleLine(true))
-				ui.Text(t.Path).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+				Style(s.Width(18), s.FontSize(fontSizeXS), s.TextColor(colMuted))
+			ui.Column().Style(s.Direction(s.Vertical), s.Gap(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(t.Name).Style(s.FontSize(fontSizeMD), s.FontWeight(s.Medium),
+					s.SingleLine(true), s.MaxLines(1))
+				ui.Text(t.Path).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted),
+					s.SingleLine(true), s.MaxLines(1))
 			})
-			ui.Show(func() bool { return a.activeID.Get() == t.ID }, func() {
-				ui.Text("当前").Style(s.FontSize(fontSizeXS), s.TextColor(s.Palette.Accent))
+			ui.Show(isCurrent, func() {
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Height(20), s.Padding(0, 8),
+					s.Radius(radiusPill), s.Background(colAccentDim), s.TextColor(s.Palette.Accent),
+					s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.NoShrink(true),
+				).Children(func() {
+					ui.Text("当前")
+				})
 			})
+			r.Element().Tooltip(t.Path)
 		}).RowLabel(func(t *Tab) string { return t.Name }).RowStyle(tabOrderRow).Style(
 			s.Width(s.Fill),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colHairline), s.Radius(radiusLG),
 			// 上下留白给拖拽占位线（连同圆点）让位，否则拖到末尾时线被列表底边裁掉一半。
-			s.Padding(tabOrderInset, 0),
+			s.Padding(tabOrderInset, 6),
 			s.Height(func() s.Length {
 				n := len(a.tabs.Get())
 				if n < 1 {
 					n = 1
 				}
-				return s.Px(float32(n)*tabOrderRowHeight + 2*tabOrderInset)
+				return s.Px(float32(n)*tabOrderRowHeight + 2*tabOrderInset + 4)
 			}),
 		)
 		list.Reorder(func(rows []int, to int) {
@@ -841,7 +1212,7 @@ func (a *App) tabOrderDialog() {
 			a.persistTabs()
 		})
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Text("顺序会随会话保存。").Style(smallText)
+			ui.Text(func() string { return fmt.Sprintf("共 %d 个标签", len(a.tabs.Get())) }).Style(smallText)
 			ui.Spacer()
 			ui.PrimaryButton("完成").Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight, s.Cursor(s.CursorPointer)).
 				OnClick(func() { a.dialogTabOrder.Set(false) })
@@ -898,46 +1269,136 @@ func (a *App) credentialDialog() {
 
 func (a *App) batchResultDialog() {
 	ui.Dialog(a.dialogBatchResult, func(panel ui.Element) {
-		dialogBounds(panel, 620, 560)
-		panel.Style(s.Gap(spaceSM))
+		dialogBounds(panel, 680, 560)
+		panel.Style(s.Gap(spaceMD))
 		panel.Label("批量同步结果")
-		ui.Text("批量同步结果").Style(dlgTitle)
 		res := a.batchResults.Peek()
 		if res != nil {
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Gap(spaceMD), s.Width(s.Fill)).Children(func() {
-					a.batchSection("刷新失败", res.RefreshFailed, false)
-					a.batchSection("Fetch 失败（本地已更新，远程未拉取）", res.FetchFailed, false)
-					a.batchSection("自动同步失败（远程领先，未快进）", res.SyncFailed, false)
-					a.batchSection("状态不一致（有待提交或与远程不一致）", res.Inconsistent, true)
+			failedRepos := res.Total - res.Healthy
+			if failedRepos < 0 {
+				failedRepos = 0
+			}
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+				ui.Row().Style(
+					s.Width(40), s.Height(40), s.Radius(radiusLG), s.Align(s.Center), s.Justify(s.Center),
+					s.Background(colWarnBg), s.NoShrink(true),
+				).Children(func() {
+					ui.Icon(iconAlert).Style(s.Width(20), s.Height(20), s.TextColor(colWarnText))
+				})
+				ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+					ui.Text("批量同步完成").Style(s.FontSize(fontSizeXL), s.FontWeight(s.Semibold))
+					ui.Text(fmt.Sprintf("共处理 %d 个仓库，%d 个正常，%d 个需要关注", res.Total, res.Healthy, failedRepos)).
+						Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary), s.MaxLines(2))
+				})
+			})
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+				a.batchStatCard(iconFetch, "处理总数", res.Total, s.Palette.Accent, colAccentDim)
+				a.batchStatCard(iconCheck, "状态正常", res.Healthy, colSuccessText, colSuccessBg)
+				a.batchStatCard(iconAlert, "需要关注", failedRepos, colWarnText, colWarnBg)
+			})
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Gap(spaceSM), s.Width(s.Fill), s.Padding(0, 2)).Children(func() {
+					a.batchSection("刷新失败", res.RefreshFailed, false,
+						"仓库无法读取，请检查目录是否存在或是否为 Git 仓库。", iconAlert, colDangerText, colDangerBg)
+					a.batchSection("获取失败", res.FetchFailed, false,
+						"本地状态已更新，但远程获取失败，可稍后重试获取。", iconFetch, colWarnText, colWarnBg)
+					a.batchSection("自动同步失败", res.SyncFailed, false,
+						"远程领先但未能自动快进，请打开仓库手动拉取或处理。", iconPull, colWarnText, colWarnBg)
+					a.batchSection("状态不一致", res.Inconsistent, true,
+						"存在待提交更改或与远程不一致，点击仓库可切换到对应标签页。", iconInfo, colInfoText, colInfoBg)
 				})
 			})
 		} else {
+			ui.Text("批量同步结果").Style(dlgTitle)
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
 		}
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.PrimaryButton("知道了").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.closeBatchResult("") })
+			if res != nil && len(res.Inconsistent) > 0 {
+				ui.Text("点击状态不一致的仓库行可切换到对应标签").Style(smallText)
+				ui.Spacer()
+			} else {
+				ui.Spacer()
+			}
+			ui.PrimaryButton("完成").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.closeBatchResult("") })
 		})
 	})
 }
 
-func (a *App) batchSection(title string, list []batchFailure, clickable bool) {
+// batchStatCard 是批量结果顶部的汇总小卡片：左侧色块图标，右侧标签与数值。
+func (a *App) batchStatCard(icon *ui.SVG, label string, value int, textColor, bgColor s.Color) {
+	ui.Row().Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Grow(1), s.Padding(10, 12),
+		s.Radius(radiusMD), s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
+	).Children(func() {
+		ui.Row().Style(
+			s.Width(28), s.Height(28), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center),
+			s.Background(bgColor), s.NoShrink(true),
+		).Children(func() {
+			ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(textColor))
+		})
+		ui.Column().Style(s.Gap(0), s.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1))
+			ui.Text(fmt.Sprint(value)).Style(s.FontSize(fontSizeXL), s.FontWeight(s.Semibold), s.TextColor(textColor))
+		})
+	})
+}
+
+func (a *App) batchSection(title string, list []batchFailure, clickable bool, hint string,
+	icon *ui.SVG, textColor, bgColor s.Color) {
 	if len(list) == 0 {
 		return
 	}
-	ui.Text(fmt.Sprintf("%s（%d）", title, len(list))).Style(s.FontWeight(s.Semibold), s.FontSize(fontSizeSM),
-		s.TextColor(s.Palette.Warning))
-	for _, f := range list {
-		f := f
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(spaceSM), s.Padding(2, 8)).Children(func() {
-			name := ui.Text(f.Repo).Style(s.Width(120), s.SingleLine(true), s.FontSize(fontSizeSM), s.FontWeight(s.Semibold))
-			if clickable {
-				name.Style(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(s.Palette.Accent)))
-				name.OnClick(func() { a.closeBatchResult(f.Repo) })
-			}
-			ui.Text(f.Message).Style(s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted), s.MaxLines(3), s.Grow(1))
+	ui.Column().Style(
+		s.Direction(s.Vertical), s.Gap(spaceSM), s.Width(s.Fill), s.Padding(12),
+		s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
+	).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
+			ui.Row().Style(
+				s.Width(24), s.Height(24), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center),
+				s.Background(bgColor), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(icon).Style(s.Width(13), s.Height(13), s.TextColor(textColor))
+			})
+			ui.Text(title).Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Height(18), s.Padding(0, 7),
+				s.Radius(radiusPill), s.Background(bgColor), s.BorderWidth(0.5),
+				s.BorderColor(textColor.Alpha(0.28)),
+				s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(textColor),
+			).Children(func() {
+				ui.Text(fmt.Sprint(len(list)))
+			})
 		})
-	}
+		ui.Text(hint).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+		for _, item := range list {
+			f := item
+			row := ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+				s.Padding(8, 10), s.Radius(radiusMD), s.BorderWidth(1), s.BorderColor(colHairline),
+				s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Box().Style(
+					s.Width(6), s.Height(6), s.Radius(radiusPill), s.Background(textColor), s.NoShrink(true),
+				)
+				ui.Text(f.Repo).Style(
+					s.Width(132), s.FontSize(fontSizeSM), s.FontWeight(s.Semibold), s.SingleLine(true), s.MaxLines(1),
+				).Tooltip(f.Repo)
+				ui.Text(cleanGitOutput(f.Message)).Style(
+					s.FontSize(fontSizeXS), s.TextColor(colSecondary), s.Grow(1), s.MinWidth(0), s.MaxLines(4),
+				)
+				if clickable {
+					ui.Icon(iconChevronRight).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
+				}
+			})
+			if clickable {
+				row.Style(s.Cursor(s.CursorPointer), s.Hover(s.Background(colRowHover), s.BorderColor(colAccentBorder)))
+				row.OnClick(func() { a.closeBatchResult(f.Repo) })
+				row.Tooltip("点击切换到 " + f.Repo)
+			} else {
+				row.Tooltip(cleanGitOutput(f.Message))
+			}
+		}
+	})
 }
 
 func (a *App) largeFilesDialog() {
@@ -1022,32 +1483,90 @@ func formatSize(n int64) string {
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.*f", prec, value), "0"), ".") + " " + []string{"KB", "MB", "GB", "TB"}[exp]
 }
 
+func batchProgressDone(p batchProgress) int {
+	if p.Total <= 0 {
+		return 0
+	}
+	done := p.Current + 1
+	if done > p.Total {
+		done = p.Total
+	}
+	return done
+}
+
 func (a *App) batchProgressOverlay() {
 	ui.Overlay(func() {
 		ui.Column().Style(
 			s.Width(s.Fill), s.Height(s.Fill),
-			s.Align(s.Center), s.Justify(s.Center), s.Background(colOverlaySoft),
+			s.Align(s.Center), s.Justify(s.Center), s.Background(colOverlay),
 		).Hidden(func() bool { return !a.batchProg.Get().Active }).Modal().Children(func() {
-			ui.Column().Style(s.Width(400), s.Padding(22), s.Gap(spaceMD), s.Radius(radiusXL),
+			ui.Column().Style(
+				s.Width(440), s.Padding(24), s.Gap(spaceLG), s.Radius(radiusXL),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
-				s.Shadow(shadowDialog)).Children(func() {
-				ui.Text(func() string {
-					if a.batchProg.Get().Current == 0 {
-						return "正在同步"
-					}
-					return "批量同步"
-				}).Style(s.FontWeight(s.Bold), s.FontSize(fontSizeLG))
-				ui.Text(func() string {
-					p := a.batchProg.Get()
-					return fmt.Sprintf("%d / %d", min(p.Current+1, p.Total), p.Total)
-				}).Style(s.FontSize(fontSizeDisplay), s.FontWeight(s.Bold))
-				ui.Text(func() string { return a.batchProg.Get().Name }).Style(smallText)
-				ui.ProgressBar(func() float64 {
-					p := a.batchProg.Get()
-					if p.Total == 0 {
-						return 0
-					}
-					return float64(p.Current+1) / float64(p.Total)
+				s.Shadow(shadowDialog),
+			).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+					ui.Row().Style(
+						s.Width(38), s.Height(38), s.Radius(radiusLG), s.Background(colAccentDim),
+						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+					).Children(func() {
+						ui.Icon(iconFetch).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+						ui.Text("正在批量同步").Style(s.FontSize(fontSizeLG), s.FontWeight(s.Semibold))
+						ui.Text("依次获取远程更新并同步所有已打开的仓库").
+							Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+					})
+				})
+				ui.Column().Style(s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
+						ui.Text("同步进度").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+						ui.Spacer()
+						ui.Text(func() string {
+							p := a.batchProg.Get()
+							done := batchProgressDone(p)
+							percent := 0
+							if p.Total > 0 {
+								percent = int(float64(done) * 100 / float64(p.Total))
+							}
+							return fmt.Sprintf("%d / %d · %d%%", done, p.Total, percent)
+						}).Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
+					})
+					ui.Row().Style(
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+						s.Padding(10, 12), s.Radius(radiusMD), s.BorderWidth(1),
+						s.BorderColor(colHairline), s.Background(colSidebar),
+					).Children(func() {
+						ui.Row().Style(
+							s.Width(28), s.Height(28), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center),
+							s.Background(colAccentDim), s.NoShrink(true),
+						).Children(func() {
+							ui.Icon(iconFolder).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.Accent))
+						})
+						ui.Column().Style(s.Gap(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+							ui.Text("当前仓库").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+							ui.Text(func() string {
+								name := strings.TrimSpace(a.batchProg.Get().Name)
+								if name == "" {
+									return "准备中…"
+								}
+								return name
+							}).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxLines(1))
+						})
+						ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent))
+					})
+					ui.ProgressBar(func() float64 {
+						p := a.batchProg.Get()
+						if p.Total <= 0 {
+							return 0
+						}
+						return float64(batchProgressDone(p)) / float64(p.Total)
+					}).Style(
+						s.Height(6), s.MinHeight(6), s.MinWidth(0), s.Width(s.Fill),
+						s.Radius(radiusPill), s.Background(colBorderLight),
+					)
+					ui.Text("请保持应用运行，全部处理完成后会自动展示同步结果").
+						Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
 				})
 			})
 		})

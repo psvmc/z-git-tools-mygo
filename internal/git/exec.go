@@ -16,9 +16,9 @@ import (
 )
 
 func IsGitRepo(path string) bool {
-	gitDir := filepath.Join(path, ".git")
-	info, err := os.Stat(gitDir)
-	return err == nil && info.IsDir()
+	// worktree/submodule 的 .git 是文件（指向 gitdir），普通仓库则是目录，两者都算仓库。
+	_, err := os.Stat(filepath.Join(path, ".git"))
+	return err == nil
 }
 
 func absRepoPath(repoPath string) (string, error) {

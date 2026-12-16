@@ -14,7 +14,6 @@ func GetBranches(repoPath string) ([]models.BranchInfo, error) {
 		return nil, err
 	}
 
-	currentBranch := RunOptional(repoPath, "rev-parse", "--abbrev-ref", "HEAD")
 	branches := make([]models.BranchInfo, 0)
 
 	for _, line := range strings.Split(output, "\n") {
@@ -43,10 +42,6 @@ func GetBranches(repoPath string) ([]models.BranchInfo, error) {
 
 		if len(parts) >= 3 && strings.HasPrefix(parts[2], "[") {
 			parseTrackingInfo(line, &info)
-		}
-
-		if !isRemote && name == currentBranch {
-			info.IsCurrent = true
 		}
 
 		branches = append(branches, info)

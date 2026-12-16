@@ -82,20 +82,32 @@ func (a *App) restoreSession() {
 		a.persistTabs()
 	}()
 	paths, active := a.store.GetOpenTabs()
+	restored := make([]*Tab, 0, len(paths))
+	restoredPaths := make([]string, 0, len(paths))
 	for _, p := range paths {
 		// 恢复会话时静默跳过超出上限的标签，不弹出替换询问。
 		if len(a.tabs.Peek()) >= maxRepoTabs {
 			break
 		}
-		a.restoreTabByPath(p)
+		if t := a.restoreTabByPath(p); t != nil {
+			restored = append(restored, t)
+			restoredPaths = append(restoredPaths, t.Path)
+		}
 	}
+	activeID := welcomeTabID
 	if active != "" && a.findTab(active) != nil {
-		a.setActive(active)
-		return
+		activeID = active
+	} else if len(restored) > 0 {
+		activeID = restored[0].ID
 	}
-	if len(a.tabs.Peek()) > 0 {
-		a.setActive(a.tabs.Peek()[0].ID)
-		return
+	a.setActive(activeID)
+	if len(restoredPaths) > 0 {
+		// 批量写最近仓库并只刷新一次界面；恢复期间避免逐标签写配置。
+		_ = a.store.AddRecentRepos(restoredPaths)
+		a.loadRecent()
 	}
-	a.setActive(welcomeTabID)
+	// 仅活动标签自动 fetch，其余标签只读本地，避免启动时同时发起多个网络请求。
+	for _, t := range restored {
+		a.loadTabData(t, t.ID == activeID)
+	}
 }

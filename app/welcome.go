@@ -16,15 +16,21 @@ var (
 	welcomeActions  = s.Of(s.Padding(20, 0, 0, 0), s.BorderWidth(0.5, 0, 0, 0), s.BorderColor(colBorderLight))
 	welcomeBtnCol   = s.Of(s.Direction(s.Vertical), s.Gap(spaceMD))
 	welcomeFooter   = s.Of(s.Direction(s.Vertical), s.Gap(spaceSM), s.Margin(20, 0, 0, 0))
-	recentCountPill = s.Of(
-		s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(colAccentDim), s.TextColor(s.Palette.Accent), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
+	recentStatPill  = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS),
+		s.Height(20), s.Padding(0, 7), s.Radius(radiusPill), s.FontSize(fontSizeXS),
 	)
-	recentDirtyPill = s.Of(
-		s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(colWarnBg), s.TextColor(colWarnText), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
+	recentStatDot   = s.Of(s.Width(5), s.Height(5), s.Radius(radiusPill), s.NoShrink(true))
+	recentSearchBox = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+		s.Width(280), s.Height(32), s.Padding(0, 9), s.Radius(radiusMD),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colFieldBorder),
+		s.FocusWithin(s.BorderColor(colAccentBorder)),
 	)
-	recentSearch = s.Of(s.Width(200), s.Height(30), s.Radius(radiusMD), s.FontSize(fontSizeSM))
+	recentClear = s.Of(
+		s.Width(18), s.Height(18), s.Radius(radiusPill), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(colHover), s.Cursor(s.CursorPointer), s.NoShrink(true),
+	)
 	recentBody   = s.Of(s.Padding(16, 24, 24, 24))
 	recentList   = s.Of(s.Direction(s.Vertical), s.Gap(spaceSM), s.Width(s.Fill))
 	recentTitle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM))
@@ -89,33 +95,98 @@ func (a *App) welcomeView() {
 		}
 		return n
 	})
+	totalCount := ui.NewMemo(func() int { return len(a.recent.Get()) })
+	openCount := ui.NewMemo(func() int {
+		openSet := map[string]bool{}
+		for _, t := range a.tabs.Get() {
+			openSet[t.Path] = true
+		}
+		n := 0
+		for _, p := range a.recent.Get() {
+			if openSet[p] {
+				n++
+			}
+		}
+		return n
+	})
+	missingCount := ui.NewMemo(func() int {
+		stat := statByPath.Get()
+		n := 0
+		for _, p := range a.recent.Get() {
+			if stat[p].Missing {
+				n++
+			}
+		}
+		return n
+	})
 
 	ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 		a.welcomeSidebar()
 
 		ui.Column().Style(welcomeMain).Children(func() {
+			var searchInput ui.Element
+			hasSearchInput := false
+			statPill := func(label string, value *ui.Memo[int], dotColor, textColor, bgColor s.Color) {
+				ui.Row().Style(
+					recentStatPill, s.Background(bgColor), s.TextColor(textColor),
+				).Children(func() {
+					ui.Box().Style(recentStatDot, s.Background(dotColor))
+					ui.Text(label).Style(s.FontSize(fontSizeXS), s.TextColor(textColor))
+					ui.Text(func() string { return fmt.Sprint(value.Get()) }).
+						Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(textColor))
+				})
+			}
 			ui.Row().Style(recentHeader).Children(func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
 					ui.Icon(iconHistory).Style(s.Width(15), s.Height(15), s.TextColor(colMuted))
 					ui.Text("最近打开").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
-					ui.Show(func() bool { return len(a.recent.Get()) > 0 }, func() {
-						ui.Row().Style(recentCountPill).Tooltip("最近打开总数").Children(func() {
-							ui.Text(func() string { return fmt.Sprint(len(a.recent.Get())) })
-						})
-						ui.Row().Style(recentDirtyPill).Tooltip("有本地改动的数量").Children(func() {
-							ui.Text(func() string { return fmt.Sprint(dirtyCount.Get()) })
+					ui.Show(func() bool { return totalCount.Get() > 0 }, func() {
+						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS)).Children(func() {
+							statPill("全部", totalCount, s.Palette.Accent, s.Palette.Accent, colAccentDim)
+							ui.Show(func() bool { return openCount.Get() > 0 }, func() {
+								statPill("已打开", openCount, colInfoText, colInfoText, colInfoBg)
+							})
+							ui.Show(func() bool { return dirtyCount.Get() > 0 }, func() {
+								statPill("有改动", dirtyCount, s.Palette.Warning, colWarnText, colWarnBg)
+							})
+							ui.Show(func() bool { return missingCount.Get() > 0 }, func() {
+								statPill("缺失", missingCount, s.Palette.Danger, colDangerText, colDangerBg)
+							})
 						})
 					})
 				})
 				ui.Spacer()
 				ui.Show(func() bool { return len(a.recent.Get()) > 0 }, func() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
-						ui.TextInput(search).Placeholder("搜索仓库...").Style(recentSearch)
+						ui.Row().Style(recentSearchBox).Children(func() {
+							ui.Icon(iconSearch).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
+							searchInput = ui.TextInput(search).Placeholder("搜索仓库名称或路径").
+								Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.FontSize(fontSizeSM),
+									s.BorderWidth(0), s.Background(s.Transparent))
+							hasSearchInput = true
+							ui.Show(func() bool { return search.Get() == "" }, func() {
+								ui.Row().Style(filterHint).Children(func() {
+									ui.Text("Ctrl F").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+								})
+							})
+							ui.Show(func() bool { return search.Get() != "" }, func() {
+								clear := ui.Row().Style(recentClear).Label("清空搜索").Tooltip("清空搜索").Children(func() {
+									ui.Text("×").Style(s.FontSize(fontSizeMD), s.TextColor(colMuted))
+								})
+								clear.OnClick(func() { search.Set("") })
+							})
+						})
 						btn := toneButtonBusy("刷新", toneSoft, iconRefresh, func() bool { return a.recentBusy.Get() })
 						btn.OnClick(func() { a.refreshRecentStatus(true) })
 						btn.Tooltip("检查最近仓库本地改动与文件夹是否存在")
 					})
 				})
+			})
+			// 主页搜索框聚焦快捷键。
+			ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
+				if hasSearchInput {
+					searchInput.Focus()
+				}
 			})
 
 			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
@@ -147,6 +218,14 @@ func (a *App) welcomeView() {
 									OnClick(func() { a.openRepositoryFlow() }).Children(func() {
 									ui.Icon(iconFolder).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.AccentText))
 									ui.Text("打开本地仓库")
+								})
+							}, func() {
+								ui.Text("换个关键词试试，或清除当前搜索条件").
+									Style(s.FontSize(fontSizeSM), s.TextColor(colMuted), s.Margin(0, 0, 4, 0))
+								ui.Row().Style(primaryBtnStyle).Label("清除搜索").
+									OnClick(func() { search.Set("") }).Children(func() {
+									ui.Icon(iconSearch).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.AccentText))
+									ui.Text("清除搜索")
 								})
 							})
 						})
@@ -221,6 +300,14 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 		}
 		open := openTab != nil
 
+		openRecent := func() {
+			if st, _ := welcomeRecentStatus(path, statByPath.Peek()); st == "missing" {
+				a.toast("本地文件夹不存在或不是 Git 仓库")
+				return
+			}
+			a.setActive(welcomeTabID)
+			a.openTabByPath(path, true)
+		}
 		attrs := []s.Attr{s.Background(s.Palette.Surface), s.BorderColor(colBorderLight)}
 		switch {
 		case missing:
@@ -265,11 +352,20 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 						s.When(missing, s.TextColor(colMuted)),
 					).Tooltip(path)
 					copyBtn := ui.Row().Style(recentBtn).Label("复制路径").Tooltip("复制路径").Children(func() {
-						ui.Icon(iconCopy).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.Accent))
+						ui.Icon(iconCopy).Style(s.Width(13), s.Height(13), s.TextColor(colSecondary))
 					})
 					copyBtn.OnClick(func() { a.copyPath(path) })
 				})
 			})
+			if !missing {
+				openLabel := "打开"
+				if open {
+					openLabel = "前往"
+				}
+				openBtn := toneGhostButton(openLabel, toneAccent)
+				openBtn.Tooltip("打开仓库")
+				openBtn.OnClick(openRecent)
+			}
 			if !open || missing {
 				del := ui.Row().Style(recentBtn).Label("删除记录").Tooltip("删除记录").Children(func() {
 					ui.Icon(iconTrash).Style(s.Width(14), s.Height(14))
@@ -279,15 +375,10 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 		})
 		row.OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
-				if st, _ := welcomeRecentStatus(path, statByPath.Peek()); st == "missing" {
-					a.toast("本地文件夹不存在或不是 Git 仓库")
-					return
-				}
-				a.setActive(welcomeTabID)
-				a.openTabByPath(path, true)
+				openRecent()
 			}
 		})
-		row.Tooltip("双击打开「" + name + "」")
+		row.Tooltip("双击或点击右侧按钮打开「" + name + "」")
 	})
 }
 

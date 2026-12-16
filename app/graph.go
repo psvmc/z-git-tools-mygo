@@ -202,7 +202,8 @@ type graphLayout struct {
 	Width    float32
 	Height   float32
 	Segments [][]graphSeg
-	Dots     []graphDot
+	// DotsByRow 把节点按行预先分组，行绘制时只遍历本行的点，避免每行都扫描全部节点。
+	DotsByRow [][]graphDot
 }
 
 func buildGraph(commits []models.CommitInfo) *graphLayout {
@@ -279,6 +280,7 @@ func buildGraph(commits []models.CommitInfo) *graphLayout {
 		width = graphGridX * 2
 	}
 	layout.Width = width
+	layout.DotsByRow = make([][]graphDot, len(vertices))
 
 	for _, v := range vertices {
 		if v.isNotOnBranch() {
@@ -289,10 +291,14 @@ func buildGraph(commits []models.CommitInfo) *graphLayout {
 		if v.isMerge() {
 			r = 5
 		}
-		layout.Dots = append(layout.Dots, graphDot{
+		dot := graphDot{
 			X: p.X*graphGridX + graphOffsetX, Y: p.Y*graphGridY + graphOffsetY,
 			Radius: r, Colour: v.colour() % len(graphColors), IsMerge: v.isMerge(),
-		})
+		}
+		row := int(dot.Y / graphGridY)
+		if row >= 0 && row < len(layout.DotsByRow) {
+			layout.DotsByRow[row] = append(layout.DotsByRow[row], dot)
+		}
 	}
 	return layout
 }
@@ -364,14 +370,14 @@ func (a *App) drawGraphRow(el ui.Element, gr *graphRenderState, hash string) {
 		if !ok || row < 0 || row >= len(layout.Segments) {
 			return
 		}
+		if row < 0 || row >= len(layout.DotsByRow) {
+			return
+		}
 		for _, seg := range layout.Segments[row] {
 			colour := graphColors[seg.Colour%len(graphColors)]
 			strokeSegment(p, r.X+seg.X1, r.Y+seg.Y1, r.X+seg.X2, r.Y+seg.Y2, 2, colour)
 		}
-		for _, dot := range layout.Dots {
-			if dot.Y < float32(row)*graphGridY || dot.Y >= float32(row+1)*graphGridY {
-				continue
-			}
+		for _, dot := range layout.DotsByRow[row] {
 			cy := r.Y + dot.Y - float32(row)*graphGridY
 			box := ui.Rect{X: r.X + dot.X - dot.Radius, Y: cy - dot.Radius,
 				W: dot.Radius * 2, H: dot.Radius * 2}

@@ -11,11 +11,6 @@ func Stage(repoPath string, paths []string) error {
 	return err
 }
 
-func StageAll(repoPath string) error {
-	_, err := Run(repoPath, "add", "-A")
-	return err
-}
-
 func Unstage(repoPath string, paths []string) error {
 	if !HasCommits(repoPath) {
 		args := append([]string{"rm", "--cached", "-f", "--"}, paths...)
@@ -24,15 +19,6 @@ func Unstage(repoPath string, paths []string) error {
 	}
 	args := append([]string{"restore", "--staged", "--"}, paths...)
 	_, err := Run(repoPath, args...)
-	return err
-}
-
-func UnstageAll(repoPath string) error {
-	if !HasCommits(repoPath) {
-		_, err := Run(repoPath, "rm", "-r", "--cached", "-f", ".")
-		return err
-	}
-	_, err := Run(repoPath, "restore", "--staged", ".")
 	return err
 }
 
@@ -69,8 +55,9 @@ func DiscardChanges(repoPath string, paths []string) error {
 		}
 	}
 
-	for _, path := range cleanPaths {
-		if _, err := Run(repoPath, "clean", "-f", "--", path); err != nil {
+	if len(cleanPaths) > 0 {
+		args := append([]string{"clean", "-f", "--"}, cleanPaths...)
+		if _, err := Run(repoPath, args...); err != nil {
 			return err
 		}
 	}
@@ -79,17 +66,12 @@ func DiscardChanges(repoPath string, paths []string) error {
 }
 
 func Commit(repoPath, message string) error {
-	unmerged, err := HasUnmergedFiles(repoPath)
-	if err != nil {
-		return err
-	}
-	if unmerged {
-		return fmt.Errorf("仍有未解决的冲突文件，请先解决并暂存后再提交")
-	}
-
 	status, err := GetStatus(repoPath)
 	if err != nil {
 		return err
+	}
+	if len(status.Conflicts) > 0 {
+		return fmt.Errorf("仍有未解决的冲突文件，请先解决并暂存后再提交")
 	}
 	if !HasStagedChanges(status) {
 		return fmt.Errorf("没有已暂存的更改，请先暂存文件后再提交")

@@ -2,6 +2,7 @@ package git
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -99,13 +100,24 @@ func ensureRemotePushURL(repoPath, name string) error {
 		return nil
 	}
 
-	fetchURL := strings.TrimSpace(RunOptional(repoPath, "config", "--get", "remote."+name+".url"))
-	if fetchURL == "" {
-		return nil
+	// 一次读取 fetch/push URL，避免常见场景下连开两个 git config。
+	pattern := `^remote\.` + regexp.QuoteMeta(name) + `\.(url|pushurl)$`
+	out := RunOptional(repoPath, "config", "--get-regexp", pattern)
+	var fetchURL, pushURL string
+	for _, line := range strings.Split(out, "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		switch {
+		case strings.HasSuffix(key, ".url"):
+			fetchURL = value
+		case strings.HasSuffix(key, ".pushurl"):
+			pushURL = value
+		}
 	}
-
-	pushURL := strings.TrimSpace(RunOptional(repoPath, "config", "--get", "remote."+name+".pushurl"))
-	if pushURL == "" || pushURL == fetchURL {
+	if fetchURL == "" || pushURL == "" || pushURL == fetchURL {
 		return nil
 	}
 
@@ -113,34 +125,61 @@ func ensureRemotePushURL(repoPath, name string) error {
 	return err
 }
 
-func resolvePushRemote(repoPath string) string {
+// readUpstream 返回当前分支的上游（如 origin/main）；无效时返回空串。
+func readUpstream(repoPath string) string {
 	upstream := RunOptional(repoPath, "rev-parse", "--abbrev-ref", "HEAD@{upstream}")
-	if upstream != "" && !strings.HasSuffix(upstream, "@{upstream}") {
+	if upstream == "" || strings.HasSuffix(upstream, "@{upstream}") {
+		return ""
+	}
+	return upstream
+}
+
+func resolvePushRemote(repoPath string) string {
+	if upstream := readUpstream(repoPath); upstream != "" {
 		if remote, _, ok := strings.Cut(upstream, "/"); ok && remote != "" {
 			return remote
 		}
 	}
-
 	remotes, err := GetRemotes(repoPath)
 	if err == nil && len(remotes) > 0 {
 		return remotes[0].Name
 	}
-
 	return ""
 }
 
 func Fetch(repoPath string) error {
 	_, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "fetch", "--all", "--prune")
+	if err == nil {
+		InvalidateRemoteTagCache(repoPath)
+	}
 	return err
 }
 
 func Pull(repoPath string) error {
 	_, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "pull")
+	if err == nil {
+		InvalidateRemoteTagCache(repoPath)
+	}
 	return err
 }
 
 func Push(repoPath string) error {
-	if remote := resolvePushRemote(repoPath); remote != "" {
+	// 一次读取上游，并只获取一次 remotes，避免同一次推送里重复 rev-parse/config。
+	upstream := readUpstream(repoPath)
+	remote := ""
+	if upstream != "" {
+		if r, _, ok := strings.Cut(upstream, "/"); ok && r != "" {
+			remote = r
+		}
+	}
+	var remotes []models.RemoteInfo
+	if remote == "" {
+		if list, err := GetRemotes(repoPath); err == nil && len(list) > 0 {
+			remotes = list
+			remote = list[0].Name
+		}
+	}
+	if remote != "" {
 		if err := ensureRemotePushURL(repoPath, remote); err != nil {
 			return err
 		}
@@ -151,25 +190,17 @@ func Push(repoPath string) error {
 		_, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "push")
 		return err
 	}
-
-	// 检查是否有 upstream
-	upstream := RunOptional(repoPath, "rev-parse", "--abbrev-ref", "HEAD@{upstream}")
-	if upstream != "" && !strings.HasSuffix(upstream, "@{upstream}") {
-		// 已有 upstream，直接推送
+	if upstream != "" {
+		// 已有 upstream，直接推送。
 		_, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "push")
 		return err
 	}
-
-	// 没有 upstream，尝试获取 remotes 并使用第一个 remote 自动设置上游
-	remotes, err := GetRemotes(repoPath)
-	if err != nil || len(remotes) == 0 {
-		// 如果没有远程仓库或获取失败，尝试直接 push
+	if len(remotes) == 0 {
 		_, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "push")
 		return err
 	}
-
-	// 使用第一个远程仓库并设置上游
-	_, err = RunWithTimeout(repoPath, remoteNetworkTimeout, "push", "--set-upstream", remotes[0].Name, currentBranch)
+	// 没有 upstream，使用第一个远程仓库并设置上游。
+	_, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "push", "--set-upstream", remotes[0].Name, currentBranch)
 	return err
 }
 
@@ -218,6 +249,9 @@ func PushWithOptions(repoPath string, opts models.PushOptions) error {
 	if _, err := RunWithTimeout(repoPath, remoteNetworkTimeout, args...); err != nil {
 		return err
 	}
+	if opts.PushTags {
+		InvalidateRemoteTagCache(repoPath)
+	}
 
 	if trackCount <= 1 {
 		return nil
@@ -241,11 +275,17 @@ func PushWithOptions(repoPath string, opts models.PushOptions) error {
 
 func AddRemote(repoPath, name, url string) error {
 	_, err := Run(repoPath, "remote", "add", name, url)
+	if err == nil {
+		InvalidateRemoteTagCache(repoPath)
+	}
 	return err
 }
 
 func RemoveRemote(repoPath, name string) error {
 	_, err := Run(repoPath, "remote", "remove", name)
+	if err == nil {
+		InvalidateRemoteTagCache(repoPath)
+	}
 	return err
 }
 
@@ -253,6 +293,7 @@ func SetRemoteURL(repoPath, name, url string) error {
 	if _, err := Run(repoPath, "remote", "set-url", name, url); err != nil {
 		return err
 	}
+	InvalidateRemoteTagCache(repoPath)
 	// 同步 push URL，避免仅修改 fetch 地址后推送仍走旧的 pushurl
 	_, err := Run(repoPath, "remote", "set-url", "--push", name, url)
 	return err

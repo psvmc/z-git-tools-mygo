@@ -46,7 +46,11 @@ func (a *App) runActionEx(t *Tab, showBusy bool, label string, fn func(*Tab) err
 	if showBusy {
 		a.withBusy(label, run, nil)
 	} else {
-		go run()
+		name := label
+		if name == "" {
+			name = "执行操作"
+		}
+		a.goBackground(name, run)
 	}
 }
 
@@ -85,7 +89,26 @@ func (a *App) doFetch(t *Tab) {
 }
 
 func (a *App) doPull(t *Tab) {
-	a.runNetworkAction(t, "正在拉取…", func(t *Tab) error { return gitpkg.Pull(t.Path) }, "拉取完成")
+	if t == nil || t.Pulling.Peek() {
+		return
+	}
+	t.Pulling.Set(true)
+	// 拉取不显示全屏遮罩，改为按钮上的旋转指示器；完成后恢复并刷新本地状态。
+	a.runBackground("拉取", func() { t.Pulling.Set(false) }, func() {
+		err := gitpkg.RequireHTTPSCredentials(t.Path)
+		if err == nil {
+			err = gitpkg.Pull(t.Path)
+		}
+		a.ui(func() {
+			t.Pulling.Set(false)
+			if err != nil {
+				a.handleGitError(t, err, func() { a.doPull(t) })
+				return
+			}
+			a.toast("拉取完成")
+			a.refreshLocalAsync(t, nil)
+		})
+	})
 }
 
 func (a *App) doPush(t *Tab) {
@@ -112,7 +135,7 @@ func (a *App) reloadCommitsMore(t *Tab) {
 		a.ui(func() {
 			t.LoadingMore.Set(false)
 			if err != nil {
-				a.toast(err.Error())
+				a.toastErr(err)
 				return
 			}
 			t.LogLimit.Set(limit)
@@ -308,7 +331,7 @@ func (a *App) doCommit(t *Tab, msg string, push bool) {
 	a.commitPushText.Set("正在提交…")
 	// 历史记录条数在主线程取好，后台 goroutine 不再读信号。
 	limit := t.LogLimit.Peek()
-	go func() {
+	a.runBackground("提交并推送", func() { a.dialogCommitPush.Set(false) }, func() {
 		err := gitpkg.Commit(t.Path, msg)
 		a.ui(func() {
 			if err != nil {
@@ -349,7 +372,7 @@ func (a *App) doCommit(t *Tab, msg string, push bool) {
 			t.Draft.Set("")
 			a.toast("提交并推送成功")
 		})
-	}()
+	})
 }
 
 // doCommitPushRetry 在提交已经成功后仅重试推送。
@@ -358,7 +381,7 @@ func (a *App) doCommitPushRetry(t *Tab, msg string) {
 	a.commitPushStep.Set(1)
 	a.commitPushText.Set("正在推送…")
 	limit := t.LogLimit.Peek()
-	go func() {
+	a.runBackground("提交并推送", func() { a.dialogCommitPush.Set(false) }, func() {
 		err := gitpkg.Push(t.Path)
 		if err == nil {
 			snap := refreshSnapshotLocal(t.Path, refreshWithDetails, limit)
@@ -374,7 +397,7 @@ func (a *App) doCommitPushRetry(t *Tab, msg string) {
 			a.dialogCommitPush.Set(false)
 			a.handleGitError(t, err, func() { a.doCommitPushRetry(t, msg) })
 		})
-	}()
+	})
 }
 
 func (a *App) pushWithOptions(t *Tab, opts models.PushOptions) {
@@ -578,12 +601,12 @@ func (a *App) openCommitDetail(t *Tab, hash string) {
 	}, nil)
 }
 
-func (a *App) openFileDiff(t *Tab, path string, staged bool) {
+func (a *App) openFileDiff(t *Tab, path string, staged, untracked bool) {
 	if path == "" {
 		return
 	}
 	a.withBusy("正在加载差异…", func() {
-		text, err := gitpkg.GetFileDiff(t.Path, path, staged)
+		text, err := gitpkg.GetFileDiff(t.Path, path, staged, untracked)
 		a.ui(func() {
 			req := &diffRequest{Title: path, Path: path, Staged: staged, Content: text}
 			if err != nil {
@@ -670,7 +693,7 @@ func (a *App) openCommitLog(t *Tab) {
 		user := gitpkg.GetGitUser(t.Path)
 		a.ui(func() {
 			if err != nil {
-				a.toast(err.Error())
+				a.toastErr(err)
 				a.viewCommitLog(t)
 				return
 			}
@@ -717,7 +740,7 @@ func (a *App) viewCommitLog(t *Tab) {
 		a.ui(func() {
 			a.logBusy.Set(false)
 			if err != nil {
-				a.toast(err.Error())
+				a.toastErr(err)
 				return
 			}
 			if len(commits) == 0 {
@@ -909,7 +932,14 @@ func (a *App) closeBatchResult(gotoRepo string) {
 
 func (a *App) cloneDialogDefaults() {
 	a.cloneURL.Set("")
-	a.cloneParent.Set(a.defaultDocumentsDir())
+	parent := ""
+	if a.store != nil {
+		parent = a.store.GetCloneParentDir()
+	}
+	if strings.TrimSpace(parent) == "" {
+		parent = a.defaultDocumentsDir()
+	}
+	a.cloneParent.Set(parent)
 	a.cloneFolder.Set("")
 	a.dialogClone.Set(true)
 }
