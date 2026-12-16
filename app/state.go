@@ -64,6 +64,7 @@ type Tab struct {
 	progressCancel   chan struct{}
 	Loading          *ui.Signal[bool]
 	Pulling          *ui.Signal[bool]
+	AutoRefreshing   *ui.Signal[bool]
 	Selected         *ui.Signal[map[string]bool]
 	Locate           *ui.Signal[string]
 	SelectedCommit   *ui.Signal[string]
@@ -100,6 +101,7 @@ func newTab(path string, info models.RepoInfo) *Tab {
 		Progress:         ui.NewSignal[float32](0),
 		Loading:          ui.NewSignal(false),
 		Pulling:          ui.NewSignal(false),
+		AutoRefreshing:   ui.NewSignal(false),
 		Selected:         ui.NewSignalFunc(map[string]bool{}, nil),
 		Locate:           ui.NewSignal(""),
 		SelectedCommit:   ui.NewSignal(""),
@@ -1142,14 +1144,25 @@ func (a *App) autoRefresh() {
 	if len(targets) == 0 {
 		return
 	}
+	for _, target := range targets {
+		target.tab.AutoRefreshing.Set(true)
+	}
 	a.autoRefreshing = true
 	go func() {
 		defer func() {
-			a.ui(func() { a.autoRefreshing = false })
+			a.ui(func() {
+				for _, target := range targets {
+					target.tab.AutoRefreshing.Set(false)
+				}
+				a.autoRefreshing = false
+			})
 		}()
 		for _, target := range targets {
 			snap := refreshSnapshotLocal(target.tab.Path, target.mode, target.limit)
-			a.ui(func() { a.setTabStatus(target.tab, snap) })
+			a.ui(func() {
+				a.setTabStatus(target.tab, snap)
+				target.tab.AutoRefreshing.Set(false)
+			})
 		}
 	}()
 }

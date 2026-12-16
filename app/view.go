@@ -26,6 +26,9 @@ var (
 	iconPush     = svgIcon(`<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>`)
 	iconPull     = svgIcon(`<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>`)
 	iconFetch    = svgIcon(`<path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12a9 9 0 0 1 15.5-6.2"/><path d="M18 3v5h-5"/><path d="M6 21v-5h5"/>`)
+	iconRemote   = svgIcon(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 2.5 4.2 5.5 4.2 9s-1.4 6.5-4.2 9c-2.8-2.5-4.2-5.5-4.2-9S9.2 5.5 12 3z"/>`)
+	iconServer   = svgIcon(`<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>`)
+	iconLink     = svgIcon(`<path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19"/>`)
 	iconBranch   = svgIcon(`<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M8.5 6h4a3 3 0 0 1 3 3v0"/>`)
 	iconTag      = svgIcon(`<path d="M20.6 13.4 12 22l-9-9 8.6-8.6L20 4z"/><circle cx="16" cy="8" r="1.4" fill="currentColor"/>`)
 	iconTrash    = svgIcon(`<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>`)
@@ -190,7 +193,7 @@ func (a *App) tabBar() {
 		ui.Row().Style(tabNav).Children(func() {
 			homeActive := func() bool { return a.activeID.Get() == welcomeTabID }
 			home := ui.Row().Style(homeTabChip, s.MinWidth(84), s.Padding(0, 14)).Checked(homeActive).Children(func() {
-				ui.Icon(iconHome).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
+				ui.Icon(iconHome).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
 					if homeActive() {
 						return s.Palette.Accent
 					}
@@ -215,14 +218,14 @@ func (a *App) tabBar() {
 						ui.Box().Style(dirtyDot).Tooltip("有待提交或与远程不一致")
 					})
 					ui.Row().Style(tabClose).Label("关闭标签").OnClick(func() { a.closeTab(t.ID) }).Children(func() {
-						ui.Icon(iconTabClose).Style(s.Width(10), s.Height(10))
+						ui.Icon(iconTabClose).Style(s.Width(11), s.Height(11))
 					})
 				})
 				chip.OnClick(func() { a.setActive(t.ID) })
 			})
 
 			add := ui.Row().Style(tabAdd).Label("打开仓库").Tooltip("打开仓库").Children(func() {
-				ui.Icon(iconPlus).Style(s.Width(15), s.Height(15))
+				ui.Icon(iconPlus).Style(s.Width(16), s.Height(16))
 			})
 			add.OnClick(func() { a.openRepositoryFlow() })
 		})
@@ -238,7 +241,7 @@ func (a *App) tabBar() {
 		})
 
 		ui.Row().Style(tabActions).Children(func() {
-			order := ui.Button("").Style(toneButtonStyle(toneSoft))
+			order := ui.Button("").Style(toneButtonStyle(toneSoft), s.Height(32))
 			order.Label("调整标签顺序")
 			order.Children(func() {
 				ui.Icon(iconSort).Style(s.Width(15), s.Height(15), s.TextColor(toneSoft.text))
@@ -247,7 +250,7 @@ func (a *App) tabBar() {
 			order.Disabled(func() bool { return len(a.tabs.Get()) < 2 })
 			order.OnClick(func() { a.dialogTabOrder.Set(true) })
 
-			batch := ui.Button("").Style(toneButtonStyle(toneAccent))
+			batch := ui.Button("").Style(toneButtonStyle(toneAccent), s.Height(32))
 			batch.Label("批量同步")
 			batch.Children(func() {
 				ui.Icon(iconFetch).Style(s.Width(15), s.Height(15), s.TextColor(toneAccent.text))

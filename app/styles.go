@@ -54,8 +54,8 @@ var (
 	colCardBorder   = s.LightDark(s.RGBA(15, 23, 42, 0.08), s.RGBA(148, 163, 184, 0.16))
 	colFieldBorder  = s.LightDark(s.Hex("#dbe3ee"), s.RGBA(148, 163, 184, 0.26))
 	colSidebar      = s.LightDark(s.Hex("#f8fafc"), s.Hex("#172033"))
-	colTabInactive  = s.LightDark(s.Hex("#f4f7fb"), s.RGBA(148, 163, 184, 0.13))
-	colTabHover     = s.LightDark(s.Hex("#e6ecf4"), s.RGBA(148, 163, 184, 0.16))
+	colTabInactive  = s.LightDark(s.Hex("#eef2f8"), s.RGBA(148, 163, 184, 0.14))
+	colTabHover     = s.LightDark(s.Hex("#e2e9f4"), s.RGBA(148, 163, 184, 0.22))
 	colTabBorderHi  = s.LightDark(s.RGBA(15, 23, 42, 0.14), s.RGBA(148, 163, 184, 0.28))
 	colAccentBorder = s.LightDark(s.RGBA(34, 184, 168, 0.30), s.RGBA(45, 212, 191, 0.32))
 	colHover        = s.LightDark(s.RGBA(15, 23, 42, 0.04), s.RGBA(148, 163, 184, 0.08))
@@ -307,47 +307,51 @@ var (
 		s.Pressed(s.Background(colWinClosePress), s.TextColor(s.Palette.AccentText)),
 	)
 
-	// 顶部标签栏与工具栏共用底色，标签做浮起的胶囊；
+	// 顶部标签栏是独立的一层浅色带，激活标签用浮起的白色卡片 + 主色描边强调；
 	// 标签栏底部用一条细线与下方工具栏分区。
 	tabBarStyle = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(44),
-		s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colBorderLight),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(48),
+		s.Background(colSidebar),
+		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
 		s.NoShrink(true),
 	)
 	tabNav = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.MinWidth(0),
-		s.Padding(7, 8), s.Gap(spaceXS))
+		s.Padding(8, 10), s.Gap(spaceSM))
 	tabChip = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 13), s.Height(30),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12), s.Height(32),
 		s.MaxWidth(240), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(s.Transparent),
-		s.TextColor(colSecondary), s.FontSize(fontSizeLG), s.FontWeight(s.Medium),
-		s.Hover(s.Background(colTabHover), s.TextColor(s.Palette.Text)),
-		s.Checked(s.Background(colAccentSel),
-			s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),
+		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(colTabInactive),
+		s.TextColor(colSecondary), s.FontSize(fontSizeMD), s.FontWeight(s.Medium),
+		s.Hover(s.Background(colTabHover), s.BorderColor(colTabHover), s.TextColor(s.Palette.Text)),
+		s.Checked(s.Background(s.Palette.Surface), s.BorderColor(colAccentBorder),
+			s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold), s.Shadow(shadowCard)),
 	)
-	// homeTabChip 与 tabChip 一致，但选中时保持字重不变，仅改变底色和文字颜色。
+	// homeTabChip 与 tabChip 一致，但选中时保持字重不变，仅改变底色、描边和文字颜色。
 	homeTabChip = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 13), s.Height(30),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12), s.Height(32),
 		s.MaxWidth(240), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(s.Transparent),
-		s.TextColor(colSecondary), s.FontSize(fontSizeLG), s.FontWeight(s.Medium),
-		s.Hover(s.Background(colTabHover), s.TextColor(s.Palette.Text)),
-		s.Checked(s.Background(colAccentSel), s.TextColor(s.Palette.Accent)),
+		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(colTabInactive),
+		s.TextColor(colSecondary), s.FontSize(fontSizeMD), s.FontWeight(s.Medium),
+		s.Hover(s.Background(colTabHover), s.BorderColor(colTabHover), s.TextColor(s.Palette.Text)),
+		s.Checked(s.Background(s.Palette.Surface), s.BorderColor(colAccentBorder),
+			s.TextColor(s.Palette.Accent), s.Shadow(shadowCard)),
 	)
 	tabAdd = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Width(30), s.Height(30),
-		s.Radius(radiusMD), s.Cursor(s.CursorPointer), s.Background(s.Transparent),
-		s.TextColor(colMuted), s.Hover(s.Background(colHover)),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Width(32), s.Height(32),
+		s.Radius(radiusMD), s.Cursor(s.CursorPointer),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colBorderLight),
+		s.TextColor(colMuted),
+		s.Hover(s.Background(colAccentDim), s.BorderColor(colAccentBorder), s.TextColor(s.Palette.Accent)),
+		s.Pressed(s.Background(colAccentSel)),
 	)
 	tabClose = s.Of(
 		s.Width(20), s.Height(20), s.Radius(radiusXS), s.Align(s.Center), s.Justify(s.Center),
 		s.TextColor(colMuted), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(s.RGBA(15, 23, 42, 0.08)), s.TextColor(s.Palette.Danger)),
+		s.Hover(s.Background(s.RGBA(239, 68, 68, 0.12)), s.TextColor(s.Palette.Danger)),
 	)
 	dirtyDot   = s.Of(s.Width(6), s.Height(6), s.Radius(radiusPill), s.Background(s.Palette.Warning))
 	tabActions = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 14),
 		s.BorderWidth(0, 0, 0, 0.5), s.BorderColor(colHairline), s.NoShrink(true),
 	)
 	// 标签栏右侧的“排序”“批量同步”按钮：排序中性、同步用主色强调。

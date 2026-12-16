@@ -75,11 +75,13 @@ func (a *App) toolbarView(t *Tab) {
 
 		ui.Box().Style(toolbarDivider)
 		// 工具图标统一中性色，悬停与点击反馈由按钮样式提供。
-		toneIconBtn(toneSoft, iconRefresh, "刷新", func() bool { return t.Loading.Get() },
-			func() { a.refreshActive(true) })
+		// 手动刷新走 Loading（顶部进度条 + 按钮动画），定时自动刷新只显示按钮动画。
+		toneIconBtn(toneSoft, iconRefresh, "刷新", func() bool {
+			return t.Loading.Get() || t.AutoRefreshing.Get()
+		}, func() { a.refreshActive(true) })
 		toneIconBtn(toneSoft, iconFolder, "打开项目文件夹", nil, func() { a.openInFolder(t) })
 		toneIconBtn(toneSoft, iconKey, "Git 凭据", nil, func() { a.openCredentialDialogForActive() })
-		toneIconBtn(toneSoft, iconSettings, "仓库设置", nil, func() { a.openRemoteSettings(t) })
+		toneIconBtn(toneSoft, iconRemote, "远程仓库", nil, func() { a.openRemoteSettings(t) })
 	})
 }
 
@@ -661,7 +663,6 @@ func (a *App) fileRow(t *Tab, r fileChangeRow) {
 			a.openFileDiff(t, r.File.Path, r.Staged, r.File.Status == "untracked")
 		}
 	})
-	row.Tooltip(r.File.Path)
 	row.ContextMenu(func(m *ui.Menu) {
 		m.Item("查看差异").OnClick(func() { a.openFileDiff(t, r.File.Path, r.Staged, r.File.Status == "untracked") })
 		if !r.Staged {

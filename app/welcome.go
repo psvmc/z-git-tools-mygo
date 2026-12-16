@@ -142,9 +142,9 @@ func (a *App) welcomeView() {
 					ui.Text("最近打开").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
 					ui.Show(func() bool { return totalCount.Get() > 0 }, func() {
 						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS)).Children(func() {
-							statPill("全部", totalCount, s.Palette.Accent, s.Palette.Accent, colAccentDim)
+							statPill("全部", totalCount, colInfoText, colInfoText, colInfoBg)
 							ui.Show(func() bool { return openCount.Get() > 0 }, func() {
-								statPill("已打开", openCount, colInfoText, colInfoText, colInfoBg)
+								statPill("已打开", openCount, s.Palette.Accent, s.Palette.Accent, colAccentDim)
 							})
 							ui.Show(func() bool { return dirtyCount.Get() > 0 }, func() {
 								statPill("有改动", dirtyCount, s.Palette.Warning, colWarnText, colWarnBg)
@@ -334,7 +334,7 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 				ui.Row().Style(recentTitle).Children(func() {
 					ui.Text(name).Style(repoName,
 						s.When(missing, s.TextColor(colMuted), s.Strikethrough(true)),
-					).Tooltip(path)
+					)
 					if missing {
 						pill("已删除", colDangerText, colDangerBg)
 					} else if dirty {
@@ -350,7 +350,7 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 				ui.Row().Style(recentPathLn).Children(func() {
 					ui.Text(path).Style(repoPath,
 						s.When(missing, s.TextColor(colMuted)),
-					).Tooltip(path)
+					)
 					copyBtn := ui.Row().Style(recentBtn).Label("复制路径").Tooltip("复制路径").Children(func() {
 						ui.Icon(iconCopy).Style(s.Width(13), s.Height(13), s.TextColor(colSecondary))
 					})
@@ -378,7 +378,6 @@ func (a *App) recentRow(path string, statByPath *ui.Memo[map[string]modelsRecent
 				openRecent()
 			}
 		})
-		row.Tooltip("双击或点击右侧按钮打开「" + name + "」")
 	})
 }
 

@@ -319,35 +319,64 @@ func (a *App) remoteSettingsDialog() {
 	ui.Dialog(a.dialogRemoteSettings, func(panel ui.Element) {
 		dialogBounds(panel, 760, 540)
 		panel.Style(s.Gap(spaceMD))
-		panel.Label("仓库设置")
+		panel.Label("远程仓库")
 		t := a.active()
+		remoteCount := ui.NewMemo(func() int {
+			n := 0
+			for _, r := range a.remoteRows.Get() {
+				if !r.deleted.Get() {
+					n++
+				}
+			}
+			return n
+		})
+		fieldLabel := s.Of(s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+		fieldBox := s.Of(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+			s.Height(34), s.Padding(0, 10), s.Radius(radiusMD), s.BorderWidth(1),
+			s.BorderColor(colFieldBorder), s.Background(s.Palette.Surface),
+			s.FocusWithin(s.BorderColor(colAccentBorder)),
+		)
+		fieldInput := s.Of(
+			s.Grow(1), s.MinWidth(0), s.Height(30), s.FontSize(fontSizeSM),
+			s.BorderWidth(0), s.Background(s.Transparent),
+		)
 
-		// 标题区：图标徽章 + 标题/说明 + 当前仓库徽标。
+		// 标题区：图标徽章 + 标题/说明 + 远程数量与当前仓库徽标。
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Width(s.Fill)).Children(func() {
 			ui.Row().Style(
 				s.Width(40), s.Height(40), s.Radius(radiusLG),
 				s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			).Children(func() {
-				ui.Icon(iconFetch).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+				ui.Icon(iconRemote).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
 			})
 			ui.Column().Style(s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text("远程仓库").Style(dlgTitle)
 				ui.Text("管理此仓库的远程地址；名称与地址均不能为空，修改名称会先移除旧远程再重新添加。").
 					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
 			})
-			if t != nil {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS), s.NoShrink(true)).Children(func() {
 				ui.Row().Style(
-					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS), s.Height(24), s.Padding(0, 8),
-					s.Radius(radiusPill), s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
-					s.NoShrink(true),
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Height(24), s.Padding(0, 8),
+					s.Radius(radiusPill), s.Background(colAccentDim), s.TextColor(s.Palette.Accent),
+					s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.NoShrink(true),
 				).Children(func() {
-					ui.Icon(iconFolder).Style(s.Width(12), s.Height(12), s.TextColor(colMuted))
-					ui.Text(t.Name).Style(
-						s.FontSize(fontSizeXS), s.TextColor(colSecondary),
-						s.SingleLine(true), s.MaxLines(1), s.MaxWidth(180),
-					)
-				}).Tooltip(t.Path)
-			}
+					ui.Text(func() string { return fmt.Sprintf("%d 个远程", remoteCount.Get()) })
+				})
+				if t != nil {
+					ui.Row().Style(
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS), s.Height(24), s.Padding(0, 8),
+						s.Radius(radiusPill), s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
+						s.NoShrink(true),
+					).Children(func() {
+						ui.Icon(iconFolder).Style(s.Width(12), s.Height(12), s.TextColor(colMuted))
+						ui.Text(t.Name).Style(
+							s.FontSize(fontSizeXS), s.TextColor(colSecondary),
+							s.SingleLine(true), s.MaxLines(1), s.MaxWidth(180),
+						)
+					}).Tooltip(t.Path)
+				}
+			})
 		})
 
 		// 每个远程做成独立卡片：顶部是名称与删除，内部是统一描边的名称/地址输入框。
@@ -364,7 +393,7 @@ func (a *App) remoteSettingsDialog() {
 									s.Width(30), s.Height(30), s.Radius(radiusSM),
 									s.Background(colAccentDim), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 								).Children(func() {
-									ui.Icon(iconFetch).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent))
+									ui.Icon(iconServer).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent))
 								})
 								ui.Column().Style(s.Gap(0), s.Grow(1), s.MinWidth(0)).Children(func() {
 									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.MinWidth(0)).Children(func() {
@@ -411,23 +440,25 @@ func (a *App) remoteSettingsDialog() {
 								s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(spaceMD), s.Width(s.Fill),
 							).Children(func() {
 								ui.Column().Style(s.Gap(spaceXS), s.Width(190), s.NoShrink(true)).Children(func() {
-									ui.Text("名称").Style(
-										s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
-									)
-									ui.TextInput(r.name).Placeholder("例如 origin").Style(settingsInput, s.Width(s.Fill))
+									ui.Text("名称").Style(fieldLabel)
+									ui.Row().Style(fieldBox).Children(func() {
+										ui.Icon(iconTag).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
+										ui.TextInput(r.name).Placeholder("例如 origin").Style(fieldInput)
+									})
 								})
 								ui.Column().Style(s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).Children(func() {
-									ui.Text("地址").Style(
-										s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
-									)
-									urlInput := ui.TextInput(r.url).Placeholder("https://github.com/user/repo.git").
-										Style(settingsInput, s.Width(s.Fill))
-									if focusURL {
-										// Focus 对尚未显示的控件会延后到它出现时再取焦点，
-										// 适合包在 Show 里的卡片；仅第一行，避免多行抢焦点。
-										urlInput.Focus()
-										focusURL = false
-									}
+									ui.Text("地址").Style(fieldLabel)
+									ui.Row().Style(fieldBox).Children(func() {
+										ui.Icon(iconLink).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
+										urlInput := ui.TextInput(r.url).Placeholder("https://github.com/user/repo.git").
+											Style(fieldInput)
+										if focusURL {
+											// Focus 对尚未显示的控件会延后到它出现时再取焦点，
+											// 适合包在 Show 里的卡片；仅第一行，避免多行抢焦点。
+											urlInput.Focus()
+											focusURL = false
+										}
+									})
 								})
 							})
 						})
@@ -449,7 +480,7 @@ func (a *App) remoteSettingsDialog() {
 							s.Width(44), s.Height(44), s.Radius(radiusXL), s.Background(colAccentDim),
 							s.Align(s.Center), s.Justify(s.Center),
 						).Children(func() {
-							ui.Icon(iconFetch).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent))
+							ui.Icon(iconServer).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent))
 						})
 						ui.Text("还没有远程仓库").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Medium), s.TextColor(colSecondary))
 						ui.Text("点击左下角「添加远程仓库」开始配置").Style(smallText)
@@ -458,9 +489,10 @@ func (a *App) remoteSettingsDialog() {
 			})
 		})
 
-		// 「添加远程仓库」放在页脚左侧，取消/保存仍靠右。
+		// 「添加远程仓库」放在页脚左侧，取消/保存仍靠右；图标与窗口顶部保持一致。
 		dialogButtonsLeading(func() {
 			add := toneButton("添加远程仓库", toneSoft, iconPlus)
+			add.Tooltip("添加新的远程仓库")
 			add.OnClick(func() { a.addRemoteRow() })
 		}, func() { a.dialogRemoteSettings.Set(false) }, "保存", func() {
 			if t := a.active(); t != nil {
@@ -729,67 +761,137 @@ func (a *App) defaultMainDialog() {
 
 func (a *App) commitLogDialog() {
 	ui.Dialog(a.dialogCommitLog, func(panel ui.Element) {
-		dialogBounds(panel, 780, 620)
+		dialogBounds(panel, 820, 620)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("提交日志")
 		t := a.active()
-		ui.Text("提交日志").Style(dlgTitle)
-		ui.Text("按提交人和时间区间查看提交消息。").Style(smallText)
+		fieldLabel := s.Of(s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+
+		// 标题区：图标徽章 + 标题/说明。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconDoc).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("提交日志").Style(dlgTitle)
+				ui.Text("按提交人与时间区间查看提交消息，方便整理日报 / 周报。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			})
+		})
 		if t != nil {
-			formRow("提交人", func() {
-				ui.Row().Style(dialogRow).Children(func() {
-					ui.Dynamic(func() {
-						authors := a.logAuthors.Get()
-						opts := make([]string, 0, len(authors))
-						for _, au := range authors {
-							opts = append(opts, au.Name+"|"+au.Email)
-						}
-						ui.SelectNamed(a.logAuthor, opts, authorNameOf).Style(s.Width(240), s.Cursor(s.CursorPointer)).OnChange(func() {
-							if a.dialogCommitLog.Peek() {
-								a.viewCommitLog(t)
+			dialogSection(iconSearch, "筛选条件", "修改提交人后自动刷新；调整日期区间后可点击「查看」重新查询。", func() {
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(spaceMD), s.Width(s.Fill),
+				).Children(func() {
+					ui.Column().Style(s.Gap(spaceXS), s.Width(250), s.NoShrink(true)).Children(func() {
+						ui.Text("提交人").Style(fieldLabel)
+						ui.Dynamic(func() {
+							authors := a.logAuthors.Get()
+							opts := make([]string, 0, len(authors))
+							for _, au := range authors {
+								opts = append(opts, au.Name+"|"+au.Email)
 							}
+							ui.SelectNamed(a.logAuthor, opts, authorNameOf).Style(
+								s.Width(s.Fill), s.Height(32), s.Cursor(s.CursorPointer),
+							).OnChange(func() {
+								if a.dialogCommitLog.Peek() {
+									a.viewCommitLog(t)
+								}
+							})
+						})
+					})
+					ui.Column().Style(s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text("时间区间").Style(fieldLabel)
+						ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+						).Children(func() {
+							ui.TextInput(a.logStart).Placeholder("YYYY-MM-DD").
+								OnSubmit(func() { a.viewCommitLog(t) }).
+								Style(settingsInput, s.Width(140))
+							ui.Text("至").Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary))
+							ui.TextInput(a.logUntil).Placeholder("YYYY-MM-DD").
+								OnSubmit(func() { a.viewCommitLog(t) }).
+								Style(settingsInput, s.Width(140))
+							ui.Spacer()
+							ui.Text("默认本周一至今").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(1))
 						})
 					})
 				})
 			})
-			formRow("时间区间", func() {
-				ui.Row().Style(dialogRow).Children(func() {
-					ui.TextInput(a.logStart).Placeholder("YYYY-MM-DD").Style(s.Width(130))
-					ui.Text("至").Style(smallText)
-					ui.TextInput(a.logUntil).Placeholder("YYYY-MM-DD").Style(s.Width(130))
-					ui.Text("默认本周一至今").Style(smallText)
+			// 日志输出卡片：顶部状态栏 + 可滚动文本区。
+			ui.Column().Style(
+				s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+				s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+				s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(34),
+					s.Padding(0, 12), s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+					s.Background(colSidebar), s.NoShrink(true),
+				).Children(func() {
+					ui.Icon(iconDoc).Style(s.Width(14), s.Height(14), s.TextColor(colMuted))
+					ui.Text("提交消息").Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colSecondary))
+					ui.Spacer()
+					ui.Show(func() bool { return a.logBusy.Get() }, func() {
+						ui.Spinner().Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.Accent))
+					})
+					copyBtn := toneMiniButton("复制", toneSoft)
+					copyBtn.Tooltip("复制全部提交消息")
+					copyBtn.Disabled(func() bool {
+						return a.logBusy.Get() || strings.TrimSpace(a.logText.Get()) == ""
+					})
+					copyBtn.OnClick(func() {
+						text := strings.TrimSpace(a.logText.Get())
+						if text != "" {
+							a.copyText(text)
+						}
+					})
 				})
-			})
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				s.Radius(radiusSM), s.Padding(8)).Children(func() {
-				ui.Text(func() string {
-					if a.logBusy.Get() {
-						return "加载提交日志…"
-					}
-					text := a.logText.Get()
-					if text == "" {
-						return "点击「查看」加载所选条件的提交消息。"
-					}
-					return text
-				}).Style(s.Font("monospace"), s.FontSize(fontSizeSM))
+				ui.ScrollView().Style(
+					s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(12, 14),
+					s.Background(s.Palette.Surface),
+				).Children(func() {
+					ui.Text(func() string {
+						if a.logBusy.Get() {
+							return "正在加载提交日志…"
+						}
+						text := a.logText.Get()
+						if text == "" {
+							return "点击下方「查看」加载所选条件的提交消息。"
+						}
+						return text
+					}).Style(s.Font("monospace"), s.FontSize(fontSizeSM),
+						s.TextColor(func() s.Color {
+							if a.logBusy.Get() || a.logText.Get() == "" {
+								return colMuted
+							}
+							return s.Palette.Text
+						}))
+				})
 			})
 		} else {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
 		}
 		ui.Row().Style(dlgFooter).Children(func() {
 			ui.Text(func() string {
-				if a.logText.Get() == "" {
-					return ""
+				if strings.TrimSpace(a.logText.Get()) == "" {
+					return "默认本周一至今，可按需调整日期后查看"
 				}
 				return "共 " + fmt.Sprint(len(strings.Split(strings.TrimSpace(a.logText.Get()), "\n"))) + " 行"
 			}).Style(smallText)
 			ui.Spacer()
-			ui.Button("查看").Style(plainButtonStyle).OnClick(func() {
+			viewBtn := toneButton("查看", toneAccent, iconSearch)
+			viewBtn.Disabled(func() bool { return a.logBusy.Get() || t == nil })
+			viewBtn.OnClick(func() {
 				if t != nil {
 					a.viewCommitLog(t)
 				}
 			})
-			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.dialogCommitLog.Set(false) })
+			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).
+				OnClick(func() { a.dialogCommitLog.Set(false) })
 		})
 	})
 }
@@ -1222,17 +1324,73 @@ func (a *App) tabOrderDialog() {
 
 func (a *App) gitUserDialog() {
 	ui.Dialog(a.dialogGitUser, func(panel ui.Element) {
-		dialogBounds(panel, 460, 0)
+		dialogBounds(panel, 580, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("Git 用户信息")
-		ui.Text("全局 Git 用户").Style(dlgTitle)
-		ui.Text("写入 git config --global user.name / user.email，用于提交作者信息。").Style(smallText)
 		save := func() { a.saveGitUser(a.gitUserName.Peek(), a.gitUserEmail.Peek()) }
-		formRow("用户名", func() {
-			ui.TextInput(a.gitUserName).OnSubmit(func() { save() }).Style(formInput).Focus()
+		fieldLabel := s.Of(s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+		var emailInput ui.Element
+
+		// 标题区：图标徽章 + 标题/说明。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconUser).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("全局 Git 用户").Style(dlgTitle)
+				ui.Text("写入 git config --global user.name / user.email，用于提交作者信息。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			})
 		})
-		formRow("邮箱", func() {
-			ui.TextInput(a.gitUserEmail).OnSubmit(func() { save() }).Style(formInput)
+		dialogSection(iconSettings, "身份信息", "保存后会同步写入 Git 全局配置，影响本机所有仓库的提交作者信息。", func() {
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("用户名").Style(fieldLabel)
+				ui.TextInput(a.gitUserName).
+					OnSubmit(func() { emailInput.Focus() }).
+					Placeholder("例如 张三").
+					Style(settingsInput, s.Width(s.Fill)).Focus()
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("邮箱").Style(fieldLabel)
+				emailInput = ui.TextInput(a.gitUserEmail).
+					OnSubmit(save).
+					Placeholder("例如 you@example.com").
+					Style(settingsInput, s.Width(s.Fill))
+			})
+		})
+		dialogSection(iconInfo, "作者预览", "提交记录中显示的作者格式如下。", func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+				s.Padding(8, 10), s.Radius(radiusMD), s.BorderWidth(1),
+				s.BorderColor(colHairline), s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Text(func() string {
+					name := strings.TrimSpace(a.gitUserName.Get())
+					email := strings.TrimSpace(a.gitUserEmail.Get())
+					switch {
+					case name == "" && email == "":
+						return "填写用户名与邮箱后显示提交作者"
+					case name == "":
+						return email
+					case email == "":
+						return name
+					default:
+						return name + " <" + email + ">"
+					}
+				}).Style(
+					s.FontSize(fontSizeSM),
+					s.TextColor(func() s.Color {
+						if strings.TrimSpace(a.gitUserName.Get()) == "" || strings.TrimSpace(a.gitUserEmail.Get()) == "" {
+							return colMuted
+						}
+						return s.Palette.Text
+					}),
+					s.SingleLine(true), s.MaxLines(1), s.MinWidth(0), s.Grow(1),
+				)
+			})
 		})
 		dialogButtons(func() { a.dialogGitUser.Set(false) }, "保存", save, func() bool {
 			return strings.TrimSpace(a.gitUserName.Get()) == "" || strings.TrimSpace(a.gitUserEmail.Get()) == ""
@@ -1242,25 +1400,79 @@ func (a *App) gitUserDialog() {
 
 func (a *App) credentialDialog() {
 	ui.Dialog(a.dialogCredential, func(panel ui.Element) {
-		dialogBounds(panel, 540, 0)
+		dialogBounds(panel, 580, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("Git 凭据")
-		ui.Text("输入 Git 凭据").Style(dlgTitle)
-		ui.Text("许多平台（GitHub、Gitee 等）不再接受账号密码，请使用个人访问令牌（Token）。").Style(smallText)
-		formRow("主机", func() {
-			ui.Text(a.credHost.Get()).Style(s.Font("monospace"), s.FontSize(fontSizeSM))
-		})
 		save := func() { a.storeCredential(a.credHost.Peek(), a.credUser.Peek(), a.credPass.Peek()) }
-		formRow("用户名", func() {
-			ui.TextInput(a.credUser).OnSubmit(func() { save() }).Style(formInput).Focus()
+		fieldLabel := s.Of(s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+		var passInput ui.Element
+
+		// 标题区：图标徽章 + 标题/说明。
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+			ui.Row().Style(
+				s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconKey).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+				ui.Text("输入 Git 凭据").Style(dlgTitle)
+				ui.Text("GitHub、Gitee 等平台已不再接受账号密码，请使用个人访问令牌（Token）。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			})
 		})
-		formRow("密码 / Token", func() {
-			ui.TextInput(a.credPass).OnSubmit(func() { save() }).Password(true).Style(formInput)
+		dialogSection(iconFetch, "目标主机", "此凭据将用于该 HTTPS 主机的认证。", func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+				s.Padding(8, 10), s.Radius(radiusMD), s.BorderWidth(1),
+				s.BorderColor(colHairline), s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Text(func() string {
+					host := strings.TrimSpace(a.credHost.Get())
+					if host == "" {
+						return "未识别主机"
+					}
+					return host
+				}).Style(
+					s.Font("monospace"), s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+					s.TextColor(func() s.Color {
+						if strings.TrimSpace(a.credHost.Get()) == "" {
+							return colMuted
+						}
+						return s.Palette.Text
+					}),
+					s.SingleLine(true), s.MaxLines(1), s.MinWidth(0), s.Grow(1),
+				)
+			})
 		})
-		ui.Text("凭据将通过 git credential approve 保存").Style(smallText)
+		dialogSection(iconUser, "账号与令牌", "保存后通过 git credential approve 写入系统凭据管理器，后续 fetch / pull / push 自动使用。", func() {
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("用户名").Style(fieldLabel)
+				ui.TextInput(a.credUser).
+					OnSubmit(func() { passInput.Focus() }).
+					Placeholder("Git 用户名或账号").
+					Style(settingsInput, s.Width(s.Fill)).Focus()
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("密码 / Token").Style(fieldLabel)
+				passInput = ui.TextInput(a.credPass).
+					OnSubmit(save).
+					Password(true).
+					Placeholder("个人访问令牌（Token）").
+					Style(settingsInput, s.Width(s.Fill))
+			})
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS), s.Width(s.Fill),
+			).Children(func() {
+				ui.Icon(iconInfo).Style(s.Width(13), s.Height(13), s.TextColor(colMuted), s.NoShrink(true))
+				ui.Text("凭据仅写入系统凭据管理器，不会保存到本应用配置中。").
+					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			})
+		})
 		// 与远程仓库设置一致：辅助操作放页脚左侧，取消/保存固定在弹窗最底部右侧。
 		dialogButtonsLeading(func() {
-			ui.Button("打开系统凭据管理器").Style(plainButtonStyle).OnClick(func() { a.openCredentialManager() })
+			managerBtn := toneButton("打开系统凭据管理器", toneSoft, iconSettings)
+			managerBtn.OnClick(func() { a.openCredentialManager() })
 		}, func() { a.dialogCredential.Set(false) }, "保存并重试", save, func() bool {
 			return strings.TrimSpace(a.credUser.Get()) == "" || a.credPass.Get() == ""
 		})
