@@ -32,7 +32,7 @@ jobs:
           - os: ubuntu-24.04
             platform: linux/amd64
             artifact: linux
-          - os: macos-14
+          - os: macos-15
             platform: darwin/universal
             artifact: macos
 
