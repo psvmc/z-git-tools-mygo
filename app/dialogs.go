@@ -1989,40 +1989,73 @@ func (a *App) batchProgressOverlay() {
 
 func (a *App) commitPushOverlay() {
 	steps := []string{"提交", "推送", "刷新"}
+	stepNow := func() int {
+		step := a.commitPushStep.Get()
+		if step < 0 {
+			return 0
+		}
+		if step >= len(steps) {
+			return len(steps) - 1
+		}
+		return step
+	}
+	progress := func() float64 {
+		step := a.commitPushStep.Get()
+		if step < 0 {
+			return 0
+		}
+		if step >= len(steps) {
+			return 1
+		}
+		return float64(step+1) / float64(len(steps))
+	}
 	ui.Overlay(func() {
 		ui.Column().Style(
 			s.Width(s.Fill), s.Height(s.Fill),
 			s.Align(s.Center), s.Justify(s.Center), s.Background(colOverlay),
 		).Hidden(func() bool { return !a.dialogCommitPush.Get() }).Modal().Children(func() {
 			ui.Column().Style(
-				s.Width(440), s.Padding(24), s.Gap(spaceLG), s.Radius(radiusXL),
-				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
-				s.Shadow(shadowDialog),
+				s.Width(560), s.MaxWidth(s.Percent(94)), s.Padding(32), s.Gap(spaceXXL),
+				s.Radius(radiusXL), s.Background(s.Palette.Surface),
+				s.BorderWidth(1), s.BorderColor(colCardBorder), s.Shadow(shadowDialog),
 			).Children(func() {
-				// 标题区：图标徽章 + 标题/说明。
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
-					ui.Row().Style(
-						s.Width(38), s.Height(38), s.Radius(radiusLG), s.Background(colAccentDim),
-						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-					).Children(func() {
-						ui.Icon(iconPush).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
-					})
-					ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
-						ui.Text("提交并推送").Style(s.FontSize(fontSizeLG), s.FontWeight(s.Semibold))
-						ui.Text("正在依次提交、推送并刷新状态，完成前请不要关闭窗口。").
-							Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
-					})
-				})
-
-				// 步骤条：三等分胶囊，已完成实心打勾、进行中主色描边、未开始显示序号。
-				ui.Row().Style(
-					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
-				).Children(func() {
-					for i, label := range steps {
+				// 标题区：大号图标徽章 + 标题说明 + 进行中状态胶囊。
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceLG), s.Width(s.Fill)).
+					Children(func() {
 						ui.Row().Style(
-							s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
-							s.Gap(spaceSM), s.Grow(1), s.Height(34), s.Padding(0, 8),
-							s.Radius(radiusMD), s.BorderWidth(1),
+							s.Width(56), s.Height(56), s.Radius(radiusXL), s.Background(colAccentDim),
+							s.BorderWidth(1), s.BorderColor(colAccentBorder),
+							s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+						).Children(func() {
+							ui.Icon(iconPush).Style(s.Width(28), s.Height(28), s.TextColor(s.Palette.Accent))
+						})
+						ui.Column().Style(s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).Children(func() {
+							ui.Text("提交并推送").Style(
+								s.FontSize(fontSizeBrand), s.FontWeight(s.Semibold), s.LetterSpacing(0.2),
+							)
+							ui.Text("正在依次提交、推送并刷新状态，请保持窗口开启。").
+								Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary), s.MaxLines(2))
+						})
+						ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceXS),
+							s.Height(26), s.Padding(0, 10), s.Radius(radiusPill),
+							s.Background(colAccentDim), s.TextColor(s.Palette.Accent),
+							s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.NoShrink(true),
+						).Children(func() {
+							ui.Box().Style(
+								s.Width(6), s.Height(6), s.Radius(radiusPill), s.Background(s.Palette.Accent),
+							)
+							ui.Text("进行中")
+						})
+					})
+
+				// 步骤卡片：大号圆形图标 + 步骤名，步与步之间用箭头衔接。
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+					for i, label := range steps {
+						ui.Column().Style(
+							s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center),
+							s.Gap(spaceSM), s.Grow(1), s.Height(78), s.Padding(0, 8),
+							s.Radius(radiusLG), s.BorderWidth(1),
 							s.BorderColor(func() s.Color {
 								switch {
 								case a.commitPushStep.Get() > i:
@@ -2043,7 +2076,7 @@ func (a *App) commitPushOverlay() {
 							}),
 						).Children(func() {
 							ui.Row().Style(
-								s.Width(18), s.Height(18), s.Radius(radiusPill),
+								s.Width(30), s.Height(30), s.Radius(radiusPill),
 								s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 								s.BorderWidth(1),
 								s.BorderColor(func() s.Color {
@@ -2064,11 +2097,11 @@ func (a *App) commitPushOverlay() {
 							).Children(func() {
 								ui.Show(func() bool { return a.commitPushStep.Get() > i }, func() {
 									ui.Icon(iconCheck).Style(
-										s.Width(11), s.Height(11), s.TextColor(s.Palette.AccentText),
+										s.Width(15), s.Height(15), s.TextColor(s.Palette.AccentText),
 									)
 								}, func() {
 									ui.Text(fmt.Sprint(i+1)).Style(
-										s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
+										s.FontSize(fontSizeSM), s.FontWeight(s.Semibold),
 										s.TextColor(func() s.Color {
 											if a.commitPushStep.Get() == i {
 												return s.Palette.Accent
@@ -2079,7 +2112,7 @@ func (a *App) commitPushOverlay() {
 								})
 							})
 							ui.Text(label).Style(
-								s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+								s.FontSize(fontSizeMD), s.FontWeight(s.Medium),
 								s.TextColor(func() s.Color {
 									if a.commitPushStep.Get() >= i {
 										return s.Palette.Accent
@@ -2088,49 +2121,58 @@ func (a *App) commitPushOverlay() {
 								}),
 							)
 						})
+						if i < len(steps)-1 {
+							ui.Icon(iconChevronRight).Style(
+								s.Width(16), s.Height(16), s.Margin(0, 4),
+								s.TextColor(func() s.Color {
+									if a.commitPushStep.Get() > i {
+										return s.Palette.Accent
+									}
+									return colBorderLight
+								}),
+								s.NoShrink(true),
+							)
+						}
 					}
 				})
 
-				// 进度条 + 当前操作状态卡片，与批量同步浮层保持同一套进度语言。
-				ui.Column().Style(s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
-					ui.ProgressBar(func() float64 {
-						step := a.commitPushStep.Get()
-						if step < 0 {
-							return 0
-						}
-						if step >= len(steps) {
-							return 1
-						}
-						return float64(step+1) / float64(len(steps))
-					}).Style(
-						s.Height(6), s.MinHeight(6), s.MinWidth(0), s.Width(s.Fill),
+				// 进度区：进度标题 + 百分比 + 粗进度条 + 当前操作卡片。
+				ui.Column().Style(s.Gap(spaceMD), s.Width(s.Fill)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+						ui.Text("执行进度").Style(
+							s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+						)
+						ui.Spacer()
+						ui.Text(func() string { return fmt.Sprintf("%d%%", int(progress()*100)) }).
+							Style(s.FontSize(fontSizeSM), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
+					})
+					ui.ProgressBar(progress).Style(
+						s.Height(8), s.MinHeight(8), s.MinWidth(0), s.Width(s.Fill),
 						s.Radius(radiusPill), s.Background(colBorderLight),
 					)
 					ui.Row().Style(
 						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Width(s.Fill),
-						s.Padding(10, 12), s.Radius(radiusMD), s.BorderWidth(1),
+						s.Padding(12, 14), s.Radius(radiusLG), s.BorderWidth(1),
 						s.BorderColor(colHairline), s.Background(colSidebar),
 					).Children(func() {
-						ui.Spinner().Style(
-							s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent), s.NoShrink(true),
-						)
-						ui.Text(func() string { return a.commitPushText.Get() }).Style(
-							s.Grow(1), s.MinWidth(0), s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
-							s.SingleLine(true), s.MaxLines(1),
-						)
-						ui.Text(func() string {
-							step := a.commitPushStep.Get()
-							if step < 0 {
-								step = 0
-							}
-							if step >= len(steps) {
-								step = len(steps) - 1
-							}
-							return fmt.Sprintf("%d / %d", step+1, len(steps))
-						}).Style(
-							s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
-							s.TextColor(s.Palette.Accent), s.NoShrink(true),
-						)
+						ui.Row().Style(
+							s.Width(36), s.Height(36), s.Radius(radiusMD), s.Background(colAccentDim),
+							s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+						).Children(func() {
+							ui.Spinner().Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+						})
+						ui.Column().Style(s.Gap(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+							ui.Text("当前操作").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+							ui.Text(func() string { return a.commitPushText.Get() }).Style(
+								s.FontSize(fontSizeMD), s.FontWeight(s.Medium),
+								s.SingleLine(true), s.MaxLines(1),
+							)
+						})
+						ui.Text(func() string { return fmt.Sprintf("%d / %d", stepNow()+1, len(steps)) }).
+							Style(
+								s.FontSize(fontSizeMD), s.FontWeight(s.Semibold),
+								s.TextColor(s.Palette.Accent), s.NoShrink(true),
+							)
 					})
 				})
 			})
