@@ -179,12 +179,6 @@ var (
 // btnBorderLine 返回淡化后的按钮边线颜色，视觉上更细、不抢内容。
 func btnBorderLine(c s.Color) s.Attr { return s.BorderColor(c.Alpha(0.55)) }
 
-// btnPlainBorder 是沿用 mygo 默认外观的普通按钮所用的淡化边线。
-var btnPlainBorder = btnBorderLine(s.Palette.Border)
-
-// plainButtonStyle 是沿用 mygo 默认外观的普通按钮样式，统一显示手型光标。
-var plainButtonStyle = s.Of(btnFontWeight, btnBorder, btnPlainBorder, s.Cursor(s.CursorPointer))
-
 // toneButtonStyle 是 toneButton 一类按钮的共用外观。
 func toneButtonStyle(tone buttonTone) s.Attr {
 	return s.Of(
@@ -402,7 +396,6 @@ var (
 		s.Hover(s.Background(colHover)),
 		s.Checked(s.Background(colAccentSel), s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold)),
 	)
-	mutedText = s.TextColor(colMuted)
 	smallText = s.Of(s.FontSize(fontSizeXS), s.TextColor(colSecondary))
 
 	panelStyle  = s.Of(s.Direction(s.Vertical), s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
@@ -503,12 +496,8 @@ var (
 	// 提交详情文件列表：固定行高虚拟化，和推送分支行同一套列表语言。
 	commitFileRowStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
-		s.Height(30), s.Padding(0, 8), s.Cursor(s.CursorPointer),
+		s.Height(30), s.Padding(0, 12), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(colRowHover)),
-	)
-	formInput = s.Of(s.Width(s.Fill), s.Height(30), s.FontSize(fontSizeSM), s.Radius(radiusMD),
-		s.BorderColor(colFieldBorder),
-		s.Focused(s.BorderColor(colAccentBorder)),
 	)
 	// settingsInput 是设置类弹窗里的统一输入框：稍高的点击区域 + 浅色底。
 	settingsInput = s.Of(

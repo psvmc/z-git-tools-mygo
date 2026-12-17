@@ -12,13 +12,6 @@ import (
 	"github.com/z-git-tools/mygo/internal/models"
 )
 
-func formRow(label string, content func()) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceSM)).Children(func() {
-		ui.Text(label).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.TextColor(colSecondary))
-		ui.Column().Style(s.Gap(spaceSM), s.Width(s.Fill)).Children(content)
-	})
-}
-
 // dialogBounds 设置弹窗面板尺寸，并用百分比上限保证内容在小窗口里不被裁掉。
 // 面板统一用 Surface 底 + 更大的双层投影，和浮层卡片形成一致的层级。
 func dialogBounds(panel ui.Element, w, h float32) {
@@ -41,23 +34,62 @@ func dialogButtons(cancel func(), okLabel string, ok func(), disabled func() boo
 // dialogButtonsLeading 与 dialogButtons 相同，但可在页脚左侧放一个操作
 // （如“添加远程仓库”），取消/确定仍靠右。
 func dialogButtonsLeading(leading func(), cancel func(), okLabel string, ok func(), disabled func() bool) {
+	dialogFooter(leading, "取消", cancel, okLabel, ok, disabled)
+}
+
+// dialogPrimaryButton 是对话框页脚统一的主按钮：30px 高、8px 圆角、Medium 字重。
+func dialogPrimaryButton(label string, ok func(), disabled func() bool) ui.Element {
+	btn := ui.PrimaryButton(label).Style(
+		s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM),
+		btnFontWeight, s.Cursor(s.CursorPointer),
+	)
+	if disabled != nil {
+		btn.Disabled(disabled)
+	}
+	if ok != nil {
+		btn.OnClick(ok)
+	}
+	return btn
+}
+
+// dialogFooter 允许自定义次要按钮文案（如更新弹窗的“稍后”），其余样式与位置统一。
+func dialogFooter(leading func(), cancelLabel string, cancel func(), okLabel string, ok func(), disabled func() bool) {
 	ui.Row().Style(dlgFooter).Children(func() {
 		if leading != nil {
 			leading()
 			ui.Spacer()
 		}
-		ui.Button("取消").Style(
+		ui.Button(cancelLabel).Style(
 			s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 			btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
 			s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
 			s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
 			s.Pressed(s.Background(toneSoft.bgPressed)),
 		).OnClick(cancel)
-		btn := ui.PrimaryButton(okLabel).Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight, s.Cursor(s.CursorPointer))
-		if disabled != nil {
-			btn.Disabled(disabled)
-		}
-		btn.OnClick(ok)
+		dialogPrimaryButton(okLabel, ok, disabled)
+	})
+}
+
+// dialogHeader 是弹窗统一的“图标徽章 + 标题 + 说明”标题区，默认使用主题色徽章。
+func dialogHeader(icon *ui.SVG, title, desc string) {
+	dialogHeaderTone(icon, title, desc, s.Palette.Accent, colAccentDim)
+}
+
+// dialogHeaderTone 允许危险 / 警示类弹窗替换徽章配色，排版保持一致。
+func dialogHeaderTone(icon *ui.SVG, title, desc string, iconColor, iconBg s.Color) {
+	ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+		ui.Row().Style(
+			s.Width(40), s.Height(40), s.Radius(radiusLG), s.Background(iconBg),
+			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		).Children(func() {
+			ui.Icon(icon).Style(s.Width(20), s.Height(20), s.TextColor(iconColor))
+		})
+		ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
+			ui.Text(title).Style(dlgTitle, s.MaxLines(2))
+			if desc != "" {
+				ui.Text(desc).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
+			}
+		})
 	})
 }
 
@@ -890,8 +922,7 @@ func (a *App) commitLogDialog() {
 					a.viewCommitLog(t)
 				}
 			})
-			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).
-				OnClick(func() { a.dialogCommitLog.Set(false) })
+			dialogPrimaryButton("关闭", func() { a.dialogCommitLog.Set(false) }, nil)
 		})
 	})
 }
@@ -901,34 +932,46 @@ func (a *App) diffDialog() {
 		dialogBounds(panel, 980, 700)
 		panel.Style(s.Gap(spaceSM))
 		panel.Label("文件差异")
-		title := req.Path
-		if req.Hash != "" {
-			title += "  ·  " + req.Hash[:min(7, len(req.Hash))]
+		desc := "查看工作区与已暂存内容的差异"
+		if req.Staged {
+			desc = "查看已暂存更改与 HEAD 的差异"
+		} else if req.Hash != "" {
+			desc = "查看该提交中的文件差异"
 		}
-		ui.Row().Style(dialogRow).Children(func() {
-			ui.Text(req.Title).Style(dlgTitle, s.MaxLines(1))
-			ui.Spacer()
-			ui.Button("复制差异").Style(plainButtonStyle).OnClick(func() { a.copyText(req.Content) })
-		})
-		ui.Text(func() string {
-			if req.Staged {
-				return "查看已暂存更改与 HEAD 的差异"
-			}
-			if req.Hash != "" {
-				return "查看该提交中的文件差异"
-			}
-			return "查看工作区与已暂存内容的差异"
-		}).Style(smallText)
+		dialogHeader(iconDoc, req.Title, desc)
 		if req.Err != "" {
-			ui.Text(req.Err).Style(s.TextColor(s.Palette.Danger))
-			return
+			ui.Column().Style(
+				s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(12, 14),
+				s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+				s.Background(colDangerBg),
+			).Children(func() {
+				ui.Text(req.Err).Style(s.FontSize(fontSizeSM), s.TextColor(colDangerText))
+			})
+		} else if strings.TrimSpace(req.Content) == "" {
+			ui.Column().Style(
+				s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+				s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceSM),
+			).Children(func() {
+				ui.Row().Style(
+					s.Width(44), s.Height(44), s.Radius(radiusXL), s.Background(colAccentDim),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Icon(iconDoc).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+				})
+				ui.Text("无差异内容").Style(
+					s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+				)
+			})
+		} else {
+			ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+				a.diffView(req.Content)
+			})
 		}
-		if strings.TrimSpace(req.Content) == "" {
-			ui.Text("无差异内容").Style(mutedText).Style(s.Padding(20))
-			return
-		}
-		ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-			a.diffView(req.Content)
+		ui.Row().Style(dlgFooter).Children(func() {
+			copyBtn := toneButton("复制差异", toneSoft, iconCopy)
+			copyBtn.OnClick(func() { a.copyText(req.Content) })
+			ui.Spacer()
+			dialogPrimaryButton("关闭", func() { a.dialogDiff.Set(nil) }, nil)
 		})
 	})
 }
@@ -951,93 +994,122 @@ func (a *App) diffView(text string) {
 func (a *App) commitDetailDialog() {
 	ui.DialogFor(a.dialogCommitDetail, func(d *commitDetail, panel ui.Element) {
 		dialogBounds(panel, 880, 680)
-		panel.Style(s.Gap(spaceSM))
+		panel.Style(s.Gap(spaceMD))
 		panel.Label("提交详情")
 		t := a.active()
-		ui.Text("提交详情 · " + d.Commit.ShortHash).Style(dlgTitle)
-		ui.Text(d.Commit.Message).Style(s.FontSize(fontSizeSM), s.MaxLines(6))
-		ui.Row().Style(dialogRow).Children(func() {
-			ui.Text(d.Commit.Author).Style(smallText)
-			ui.Text(d.Commit.Email).Style(smallText)
-			ui.Text(shortDate(d.Commit.Date)).Style(smallText)
-			ui.Spacer()
-			ui.Text(fmt.Sprintf("%d 个文件  +%d  -%d", d.Changes.FileCount, d.Changes.Additions, d.Changes.Deletions)).
-				Style(smallText)
+		dialogHeader(iconHistory, "提交详情 · "+d.Commit.ShortHash, "查看该提交的作者、时间与文件改动。")
+		ui.Column().Style(
+			s.Width(s.Fill), s.Gap(spaceSM), s.Padding(12), s.Radius(radiusLG),
+			s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
+		).Children(func() {
+			ui.Text(d.Commit.Message).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.MaxLines(6))
+			ui.Row().Style(dialogRow).Children(func() {
+				ui.Text(d.Commit.Author).Style(smallText)
+				ui.Text(d.Commit.Email).Style(smallText)
+				ui.Text(shortDate(d.Commit.Date)).Style(smallText)
+				ui.Spacer()
+				ui.Text(fmt.Sprintf("%d 个文件  +%d  -%d", d.Changes.FileCount, d.Changes.Additions, d.Changes.Deletions)).
+					Style(smallText)
+			})
 		})
 		if d.Err != "" {
-			ui.Text(d.Err).Style(s.TextColor(s.Palette.Danger))
-		}
-		if t != nil && d.Err == "" {
-			ui.Row().Style(panelHeader).Children(func() {
-				ui.Text("文件").Style(s.Grow(1), s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted))
-				ui.Text("增删").Style(s.Width(100), s.FontSize(fontSizeXS), s.TextColor(s.Palette.TextMuted))
+			ui.Column().Style(
+				s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(12, 14),
+				s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+				s.Background(colDangerBg),
+			).Children(func() {
+				ui.Text(d.Err).Style(s.FontSize(fontSizeSM), s.TextColor(colDangerText))
 			})
-			// 文件列表固定行高虚拟化，提交涉及大量文件时只构建可见行。
-			ui.List(d.Changes.Files, func(f models.CommitFileChange) string { return f.Path },
-				func(f models.CommitFileChange, r ui.ListRow) {
-					row := f
-					ui.Text(fileStatusText(row.Status)).Style(
-						s.Width(16), s.FontSize(fontSizeXS), s.FontWeight(s.Bold),
-						s.TextColor(fileStatusColor(row.Status)), s.NoShrink(true),
-					)
-					ui.Text(row.Path).Style(
-						s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
-					)
-					ui.Text(fmt.Sprintf("+%d -%d", row.Additions, row.Deletions)).Style(
-						s.Width(100), s.FontSize(fontSizeXS), s.TextColor(colSecondary), s.NoShrink(true),
-					)
-					r.Element().OnClick(func() { a.openCommitFileDiff(t, d.Hash, row.Path) })
-					r.Element().Tooltip(row.Path)
-				}).RowHeight(30).RowStyle(commitFileRowStyle).
-				RowLabel(func(f models.CommitFileChange) string { return f.Path }).
-				Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		} else if t != nil {
+			ui.Column().Style(
+				s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+				s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+				s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(34),
+					s.Padding(0, 12), s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+					s.Background(colSidebar), s.NoShrink(true),
+				).Children(func() {
+					ui.Text("文件").Style(s.Grow(1), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colMuted))
+					ui.Text("增删").Style(s.Width(100), s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colMuted))
+				})
+				ui.Show(func() bool { return len(d.Changes.Files) == 0 }, func() {
+					ui.Column().Style(
+						s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+						s.Align(s.Center), s.Justify(s.Center), s.Padding(16),
+					).Children(func() {
+						ui.Text("该提交没有文件改动").Style(s.FontSize(fontSizeSM), s.TextColor(colMuted))
+					})
+				}, func() {
+					// 文件列表固定行高虚拟化，提交涉及大量文件时只构建可见行。
+					ui.List(d.Changes.Files, func(f models.CommitFileChange) string { return f.Path },
+						func(f models.CommitFileChange, r ui.ListRow) {
+							row := f
+							fileStatusBadge(row.Status)
+							ui.Text(row.Path).Style(
+								s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+							)
+							ui.Text(fmt.Sprintf("+%d -%d", row.Additions, row.Deletions)).Style(
+								s.Width(100), s.FontSize(fontSizeXS), s.TextColor(colSecondary), s.NoShrink(true),
+							)
+							r.Element().OnClick(func() { a.openCommitFileDiff(t, d.Hash, row.Path) })
+							r.Element().Tooltip(row.Path)
+						}).RowHeight(30).RowStyle(commitFileRowStyle).
+						RowLabel(func(f models.CommitFileChange) string { return f.Path }).
+						Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+				})
+			})
 		} else {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
 		}
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Button("复制哈希").Style(plainButtonStyle).OnClick(func() { a.copyText(d.Hash) })
+			copyBtn := toneButton("复制哈希", toneSoft, iconCopy)
+			copyBtn.OnClick(func() { a.copyText(d.Hash) })
 			ui.Spacer()
-			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.dialogCommitDetail.Set(nil) })
+			dialogPrimaryButton("关闭", func() { a.dialogCommitDetail.Set(nil) }, nil)
 		})
 	})
 }
 
 func (a *App) branchDialogs() {
 	ui.Dialog(a.dialogCreateBranch, func(panel ui.Element) {
-		dialogBounds(panel, 420, 0)
+		dialogBounds(panel, 520, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("创建分支")
 		title := "创建分支"
+		desc := "新分支将基于当前 HEAD 创建，创建后不会自动切换。"
 		if at := a.branchAt.Peek(); at != "" {
 			title = "在 " + at[:min(7, len(at))] + " 创建分支"
+			desc = "将基于该提交创建新分支，创建后不会自动切换。"
 		}
 		submit := func() {
 			if t := a.active(); t != nil && strings.TrimSpace(a.branchName.Peek()) != "" {
 				a.createBranch(t, a.branchName.Peek(), a.branchAt.Peek())
 			}
 		}
-		ui.Text(title).Style(dlgTitle)
-		formRow("分支名称", func() {
+		dialogHeader(iconBranch, title, desc)
+		dialogSection(iconBranch, "分支名称", "支持 / 分隔的命名方式，例如 feature/login。", func() {
 			ui.TextInput(a.branchName).OnSubmit(func() { submit() }).
-				Placeholder("例如 feature/login").Style(formInput).Focus()
+				Placeholder("例如 feature/login").Style(settingsInput, s.Width(s.Fill)).Focus()
 		})
-		ui.Text("新分支将基于当前 HEAD 创建；不会自动切换。").Style(smallText)
 		dialogButtons(func() { a.dialogCreateBranch.Set(false) }, "创建", submit,
 			func() bool { return strings.TrimSpace(a.branchName.Get()) == "" })
 	})
 
 	ui.Dialog(a.dialogRenameBranch, func(panel ui.Element) {
-		dialogBounds(panel, 420, 0)
+		dialogBounds(panel, 520, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("重命名分支")
-		ui.Text("重命名分支「" + a.renameOld.Peek() + "」").Style(dlgTitle)
 		submit := func() {
 			if t := a.active(); t != nil {
 				a.renameBranch(t, a.renameOld.Peek(), a.renameNew.Peek())
 			}
 		}
-		formRow("新名称", func() {
-			ui.TextInput(a.renameNew).OnSubmit(func() { submit() }).Style(formInput).Focus()
+		dialogHeader(iconBranch, "重命名分支", "将分支「"+a.renameOld.Peek()+"」重命名为新名称。")
+		dialogSection(iconBranch, "新名称", "仅修改本地分支名称，不会修改远程分支。", func() {
+			ui.TextInput(a.renameNew).OnSubmit(func() { submit() }).
+				Style(settingsInput, s.Width(s.Fill)).Focus()
 		})
 		dialogButtons(func() { a.dialogRenameBranch.Set(false) }, "重命名", submit, func() bool {
 			return strings.TrimSpace(a.renameNew.Get()) == "" || a.renameNew.Get() == a.renameOld.Get()
@@ -1047,40 +1119,57 @@ func (a *App) branchDialogs() {
 
 func (a *App) tagDialogs() {
 	ui.Dialog(a.dialogCreateTag, func(panel ui.Element) {
-		dialogBounds(panel, 460, 0)
+		dialogBounds(panel, 520, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("创建标签")
 		title := "创建标签"
+		desc := "为当前提交创建标签；有远程仓库时会自动推送标签。"
 		if at := a.tagAt.Peek(); at != "" {
 			title = "在 " + at[:min(7, len(at))] + " 创建标签"
+			desc = "为该提交创建标签；有远程仓库时会自动推送标签。"
 		}
-		ui.Text(title).Style(dlgTitle)
 		submit := func() {
 			if t := a.active(); t != nil && strings.TrimSpace(a.tagName.Peek()) != "" {
 				a.createTag(t, a.tagName.Peek(), a.tagMessage.Peek(), a.tagAt.Peek())
 			}
 		}
-		formRow("标签名称", func() {
-			ui.TextInput(a.tagName).OnSubmit(func() { submit() }).
-				Placeholder("例如 v1.0.0").Style(formInput).Focus()
+		fieldLabel := s.Of(s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary))
+		dialogHeader(iconTag, title, desc)
+		dialogSection(iconTag, "标签信息", "不填说明 = 轻量标签，填写说明 = 附注标签。", func() {
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("标签名称").Style(fieldLabel)
+				ui.TextInput(a.tagName).OnSubmit(func() { submit() }).
+					Placeholder("例如 v1.0.0").Style(settingsInput, s.Width(s.Fill)).Focus()
+			})
+			ui.Column().Style(s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
+				ui.Text("标签说明").Style(fieldLabel)
+				ui.TextArea(a.tagMessage).Placeholder("留空创建轻量标签，填写则创建附注标签").
+					Style(
+						s.Width(s.Fill), s.Height(84), s.FontSize(fontSizeSM), s.Padding(8, 10),
+						s.Radius(radiusMD), s.BorderWidth(1), s.BorderColor(colFieldBorder),
+						s.Background(s.Palette.Surface), s.PlaceholderColor(colMuted),
+						s.Focused(s.BorderColor(colAccentBorder)),
+					)
+			})
 		})
-		formRow("标签说明", func() {
-			ui.TextArea(a.tagMessage).Placeholder("不填说明 = 轻量标签，填写 = 附注标签").Style(s.Height(80), s.Width(s.Fill))
-		})
-		ui.Text("有远程仓库时会自动推送标签。").Style(smallText)
 		dialogButtons(func() { a.dialogCreateTag.Set(false) }, "创建", submit,
 			func() bool { return strings.TrimSpace(a.tagName.Get()) == "" })
 	})
 
 	ui.Dialog(a.dialogDeleteTag, func(panel ui.Element) {
-		dialogBounds(panel, 440, 0)
+		dialogBounds(panel, 520, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("删除标签")
-		ui.Text("删除标签「" + a.deleteTagName.Peek() + "」").Style(dlgTitle)
-		ui.Text("确定删除本地标签？").Style(mutedText)
+		dialogHeaderTone(iconTrash, "删除标签", "删除标签「"+a.deleteTagName.Peek()+"」后不可恢复。",
+			colDangerText, colDangerBg)
 		ui.Show(func() bool { return len(a.deleteTagRemotes.Get()) > 0 }, func() {
-			ui.Checkbox(a.deleteTagRemote, "同步删除远端标签（"+strings.Join(a.deleteTagRemotes.Get(), ", ")+"）").
-				Style(s.Cursor(s.CursorPointer))
+			dialogSection(iconRemote, "同步删除远程标签",
+				"以下远程仓库存在同名标签："+strings.Join(a.deleteTagRemotes.Get(), ", "), func() {
+					ui.Checkbox(a.deleteTagRemote, "同时删除远程仓库上的同名标签").
+						Style(s.Cursor(s.CursorPointer), s.FontSize(fontSizeSM))
+				})
+		}, func() {
+			ui.Text("该标签未关联远程仓库，将仅删除本地标签。").Style(smallText)
 		})
 		dialogButtons(func() { a.dialogDeleteTag.Set(false) }, "删除", func() {
 			if t := a.active(); t != nil {
@@ -1093,12 +1182,10 @@ func (a *App) tagDialogs() {
 
 func (a *App) discardDialog() {
 	ui.Dialog(a.dialogDiscard, func(panel ui.Element) {
-		dialogBounds(panel, 560, 560)
+		dialogBounds(panel, 600, 580)
 		panel.Style(s.Gap(spaceSM))
 		panel.Label("丢弃更改")
 		t := a.active()
-		ui.Text("丢弃更改").Style(dlgTitle)
-		ui.Text("选择要丢弃的未暂存或未跟踪文件，操作不可恢复。").Style(smallText)
 		selectedCount := ui.NewMemo(func() int {
 			n := 0
 			for _, on := range a.discardSelected.Get() {
@@ -1108,8 +1195,15 @@ func (a *App) discardDialog() {
 			}
 			return n
 		})
+		dialogHeaderTone(iconTrash, "丢弃更改",
+			"选择要丢弃的未暂存或未跟踪文件，操作不可恢复。", colDangerText, colDangerBg)
 		if t != nil {
-			ui.TextInput(a.discardSearch).Placeholder("搜索文件...").Style(s.Width(s.Fill))
+			ui.Row().Style(filterInputBox, s.Width(s.Fill)).Children(func() {
+				ui.Icon(iconSearch).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
+				ui.TextInput(a.discardSearch).Placeholder("搜索文件...").
+					Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.FontSize(fontSizeSM),
+						s.BorderWidth(0), s.Background(s.Transparent))
+			})
 			candidates := ui.NewMemoFunc(func() []models.FileChange {
 				st := t.Status.Get()
 				q := strings.ToLower(strings.TrimSpace(a.discardSearch.Get()))
@@ -1125,46 +1219,87 @@ func (a *App) discardDialog() {
 				return out
 			}, nil)
 			candidateList := func() []models.FileChange { return candidates.Get() }
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					ui.For(candidateList, func(f models.FileChange) string { return f.Path }, func(f models.FileChange) {
-						on := func() bool { return a.discardSelected.Get()[f.Path] }
-						row := ui.Row().Style(fileRowStyle).Checked(on).Children(func() {
-							ui.Row().Style(checkBox).Checked(on).Children(func() {
-								ui.Show(on, func() {
-									ui.Icon(iconCheck).Style(s.Width(10), s.Height(10), s.TextColor(s.Palette.AccentText))
+			ui.Column().Style(
+				s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+				s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+				s.Background(s.Palette.Surface),
+			).Children(func() {
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(34),
+					s.Padding(0, 12), s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+					s.Background(colSidebar), s.NoShrink(true),
+				).Children(func() {
+					ui.Icon(iconTrash).Style(s.Width(14), s.Height(14), s.TextColor(colMuted))
+					ui.Text("待丢弃文件").Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colSecondary))
+					ui.Row().Style(countBadge).Children(func() {
+						ui.Text(func() string { return fmt.Sprint(len(candidates.Get())) })
+					})
+					ui.Spacer()
+					ui.Show(func() bool { return selectedCount.Get() > 0 }, func() {
+						ui.Text(func() string { return fmt.Sprintf("已选 %d 个文件", selectedCount.Get()) }).
+							Style(s.FontSize(fontSizeXS), s.TextColor(s.Palette.Accent))
+					})
+					allBtn := toneMiniButton("全选", toneSoft)
+					allBtn.Tooltip("全选当前列表")
+					allBtn.Disabled(func() bool { return len(candidates.Get()) == 0 })
+					allBtn.OnClick(func() {
+						sel := map[string]bool{}
+						for _, f := range candidates.Get() {
+							sel[f.Path] = true
+						}
+						a.discardSelected.Set(sel)
+					})
+					clearBtn := toneMiniButton("清空选择", toneSoft)
+					clearBtn.Disabled(func() bool { return selectedCount.Get() == 0 })
+					clearBtn.OnClick(func() { a.discardSelected.Set(map[string]bool{}) })
+				})
+				ui.Show(func() bool { return len(candidates.Get()) == 0 }, func() {
+					ui.Column().Style(
+						s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+						s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceSM),
+					).Children(func() {
+						ui.Row().Style(
+							s.Width(44), s.Height(44), s.Radius(radiusXL), s.Background(colAccentDim),
+							s.Align(s.Center), s.Justify(s.Center),
+						).Children(func() {
+							ui.Icon(iconCheck).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+						})
+						ui.Text("没有可丢弃的文件").Style(
+							s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.TextColor(colSecondary),
+						)
+					})
+				}, func() {
+					ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill)).Children(func() {
+							ui.For(candidateList, func(f models.FileChange) string { return f.Path }, func(f models.FileChange) {
+								on := func() bool { return a.discardSelected.Get()[f.Path] }
+								row := ui.Row().Style(fileRowStyle).Checked(on).Children(func() {
+									ui.Row().Style(checkBox).Checked(on).Children(func() {
+										ui.Show(on, func() {
+											ui.Icon(iconCheck).Style(s.Width(10), s.Height(10), s.TextColor(s.Palette.AccentText))
+										})
+									})
+									fileStatusBadge(f.Status)
+									ui.Text(f.Path).Style(
+										s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+									).Tooltip(f.Path)
+								})
+								row.OnClick(func() {
+									sel := a.discardSelected.Peek()
+									next := make(map[string]bool, len(sel)+1)
+									for k, v := range sel {
+										next[k] = v
+									}
+									next[f.Path] = !next[f.Path]
+									if !next[f.Path] {
+										delete(next, f.Path)
+									}
+									a.discardSelected.Set(next)
 								})
 							})
-							ui.Text(fileStatusText(f.Status)).Style(s.Width(16), s.FontSize(fontSizeXS), s.FontWeight(s.Bold),
-								s.TextColor(fileStatusColor(f.Status)))
-							ui.Text(f.Path).Style(s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1))
-						})
-						row.OnClick(func() {
-							sel := a.discardSelected.Peek()
-							next := make(map[string]bool, len(sel)+1)
-							for k, v := range sel {
-								next[k] = v
-							}
-							next[f.Path] = !next[f.Path]
-							if !next[f.Path] {
-								delete(next, f.Path)
-							}
-							a.discardSelected.Set(next)
 						})
 					})
 				})
-			})
-			ui.Row().Style(dialogRow).Children(func() {
-				ui.Button("全选当前列表").Style(plainButtonStyle).OnClick(func() {
-					sel := map[string]bool{}
-					for _, f := range candidates.Get() {
-						sel[f.Path] = true
-					}
-					a.discardSelected.Set(sel)
-				})
-				ui.Button("清空选择").Style(plainButtonStyle).OnClick(func() { a.discardSelected.Set(map[string]bool{}) })
-				ui.Spacer()
-				ui.Text(func() string { return fmt.Sprintf("已选 %d 个文件", selectedCount.Get()) }).Style(smallText)
 			})
 		} else {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill))
@@ -1186,47 +1321,70 @@ func (a *App) discardDialog() {
 
 func (a *App) replaceTabDialog() {
 	ui.Dialog(a.dialogReplaceTab, func(panel ui.Element) {
-		dialogBounds(panel, 520, 0)
+		dialogBounds(panel, 560, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("标签已达上限")
-		ui.Text("标签已达上限").Style(dlgTitle)
-		ui.Text(func() string {
-			return fmt.Sprintf("最多同时打开 %d 个仓库标签。选择一个要替换的标签，它会被关闭，然后打开下面这个仓库。", maxRepoTabs)
-		}).Style(smallText)
+		dialogHeader(iconHome, "标签已达上限",
+			fmt.Sprintf("最多同时打开 %d 个仓库标签。请选择一个要替换的标签，它会被关闭，然后打开下面这个仓库。", maxRepoTabs))
 		// 待打开路径在弹窗打开前就已写入，这里只做一次读取；
 		// 用 Peek 避免在绑定外订阅信号（mygo 会对此告警）。
 		if p := a.replacePendingPath.Peek(); strings.TrimSpace(p) != "" {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.MinWidth(0)).
-				Children(func() {
-					ui.Text("待打开").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.NoShrink(true))
-					ui.Text(filepath.Base(p)).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
-						s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(p)
-				})
-			ui.Text(p).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1)).
-				Tooltip(p)
-		}
-		ui.Column().Style(s.Direction(s.Vertical), s.Gap(spaceXS), s.Width(s.Fill)).Children(func() {
-			ui.For(func() []*Tab { return a.tabs.Get() }, func(t *Tab) string { return t.ID }, func(t *Tab) {
-				on := func() bool { return a.replaceTargetTab.Get() == t.ID }
-				row := ui.Row().Style(fileRowStyle, s.Height(46), s.Padding(6, 10), s.Gap(spaceMD)).Checked(on).
+			ui.Column().Style(
+				s.Width(s.Fill), s.Gap(spaceXS), s.Padding(10, 12), s.Radius(radiusLG),
+				s.BorderWidth(1), s.BorderColor(colHairline), s.Background(colSidebar),
+			).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.MinWidth(0)).
 					Children(func() {
-						ui.Row().Style(checkBox).Checked(on).Children(func() {
-							ui.Show(on, func() {
-								ui.Icon(iconCheck).Style(s.Width(10), s.Height(10), s.TextColor(s.Palette.AccentText))
-							})
-						})
-						ui.Column().Style(s.Direction(s.Vertical), s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).
-							Children(func() {
-								ui.Text(t.Name).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.SingleLine(true))
-								ui.Text(t.Path).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted),
-									s.SingleLine(true), s.MaxLines(1))
-							})
-						ui.Show(func() bool { return a.activeID.Get() == t.ID }, func() {
-							ui.Text("当前").Style(s.FontSize(fontSizeXS), s.TextColor(s.Palette.Accent))
-						})
+						ui.Text("待打开").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.NoShrink(true))
+						ui.Text(filepath.Base(p)).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+							s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(p)
 					})
-				row.OnClick(func() { a.replaceTargetTab.Set(t.ID) })
-				row.Tooltip(t.Path)
+				ui.Text(p).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.SingleLine(true), s.MaxLines(1)).
+					Tooltip(p)
+			})
+		}
+		ui.Column().Style(
+			s.Width(s.Fill), s.Gap(0), s.Radius(radiusLG), s.BorderWidth(1),
+			s.BorderColor(colHairline), s.Background(s.Palette.Surface),
+		).Children(func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(34),
+				s.Padding(0, 12), s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+				s.Background(colSidebar), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconHome).Style(s.Width(14), s.Height(14), s.TextColor(colMuted))
+				ui.Text("已打开的标签").Style(
+					s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colSecondary),
+				)
+				ui.Row().Style(countBadge).Children(func() {
+					ui.Text(func() string { return fmt.Sprint(len(a.tabs.Get())) })
+				})
+				ui.Spacer()
+				ui.Text("选择要替换的标签").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+			})
+			ui.Column().Style(s.Direction(s.Vertical), s.Gap(0), s.Width(s.Fill)).Children(func() {
+				ui.For(func() []*Tab { return a.tabs.Get() }, func(t *Tab) string { return t.ID }, func(t *Tab) {
+					on := func() bool { return a.replaceTargetTab.Get() == t.ID }
+					row := ui.Row().Style(fileRowStyle, s.Height(46), s.Padding(6, 10), s.Gap(spaceMD)).Checked(on).
+						Children(func() {
+							ui.Row().Style(checkBox).Checked(on).Children(func() {
+								ui.Show(on, func() {
+									ui.Icon(iconCheck).Style(s.Width(10), s.Height(10), s.TextColor(s.Palette.AccentText))
+								})
+							})
+							ui.Column().Style(s.Direction(s.Vertical), s.Gap(spaceXS), s.Grow(1), s.MinWidth(0)).
+								Children(func() {
+									ui.Text(t.Name).Style(s.FontSize(fontSizeSM), s.FontWeight(s.Medium), s.SingleLine(true))
+									ui.Text(t.Path).Style(s.FontSize(fontSizeXS), s.TextColor(colMuted),
+										s.SingleLine(true), s.MaxLines(1))
+								})
+							ui.Show(func() bool { return a.activeID.Get() == t.ID }, func() {
+								tonePill("当前", toneAccent)
+							})
+						})
+					row.OnClick(func() { a.replaceTargetTab.Set(t.ID) })
+					row.Tooltip(t.Path)
+				})
 			})
 		})
 		dialogButtons(func() {
@@ -1316,8 +1474,7 @@ func (a *App) tabOrderDialog() {
 		ui.Row().Style(dlgFooter).Children(func() {
 			ui.Text(func() string { return fmt.Sprintf("共 %d 个标签", len(a.tabs.Get())) }).Style(smallText)
 			ui.Spacer()
-			ui.PrimaryButton("完成").Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight, s.Cursor(s.CursorPointer)).
-				OnClick(func() { a.dialogTabOrder.Set(false) })
+			dialogPrimaryButton("完成", func() { a.dialogTabOrder.Set(false) }, nil)
 		})
 	})
 }
@@ -1531,7 +1688,7 @@ func (a *App) batchResultDialog() {
 			} else {
 				ui.Spacer()
 			}
-			ui.PrimaryButton("完成").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.closeBatchResult("") })
+			dialogPrimaryButton("完成", func() { a.closeBatchResult("") }, nil)
 		})
 	})
 }
@@ -1615,33 +1772,63 @@ func (a *App) batchSection(title string, list []batchFailure, clickable bool, hi
 
 func (a *App) largeFilesDialog() {
 	ui.Dialog(a.dialogLargeFiles, func(panel ui.Element) {
-		dialogBounds(panel, 520, 0)
+		dialogBounds(panel, 560, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("大文件提醒")
-		ui.Text("检测到大文件").Style(dlgTitle)
-		ui.Text("以下文件不小于 1 MB，提交后会让仓库变大，确定继续？").Style(smallText)
+		dialogHeaderTone(iconAlert, "检测到大文件",
+			"以下文件不小于 1 MB，提交后会让仓库变大，确定继续？", colWarnText, colWarnBg)
 		files := a.largeFiles.Peek()
-		for i, f := range files {
-			if i >= largeFileShown {
-				ui.Text(fmt.Sprintf("… 另有 %d 个文件", len(files)-i)).Style(smallText)
-				break
-			}
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
-				ui.Text(f.Path).Style(s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1))
-				ui.Text(formatSize(f.Size)).Style(s.FontSize(fontSizeXS), s.TextColor(s.Palette.Warning))
+		ui.Column().Style(
+			s.Width(s.Fill), s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+			s.Background(s.Palette.Surface),
+		).Children(func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(34),
+				s.Padding(0, 12), s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+				s.Background(colSidebar), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconAlert).Style(s.Width(14), s.Height(14), s.TextColor(colWarnText))
+				ui.Text("大文件列表").Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colSecondary))
+				ui.Row().Style(countBadge, s.Background(colWarnBg), s.TextColor(colWarnText)).Children(func() {
+					ui.Text(fmt.Sprint(len(files)))
+				})
+				ui.Spacer()
+				ui.Text("≥ 1 MB").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
 			})
-		}
-		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Button("取消").Style(plainButtonStyle).OnClick(func() { a.dialogLargeFiles.Set(false); a.largeFileConfirm = nil })
-			ui.PrimaryButton("仍然继续").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() {
-				fn := a.largeFileConfirm
-				a.dialogLargeFiles.Set(false)
-				a.largeFileConfirm = nil
-				if fn != nil {
-					fn()
-				}
+			// 文件多时列表固定最大可见高度并可滚动，不再截断为“另有 N 个”。
+			visible := len(files)
+			if visible > largeFileVisibleRows {
+				visible = largeFileVisibleRows
+			}
+			if visible < 1 {
+				visible = 1
+			}
+			listHeight := float32(visible * largeFileRowHeight)
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(listHeight)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					for _, f := range files {
+						ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(largeFileRowHeight),
+							s.Padding(0, 12), s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+						).Children(func() {
+							ui.Icon(iconDoc).Style(s.Width(14), s.Height(14), s.TextColor(colMuted), s.NoShrink(true))
+							ui.Text(f.Path).Style(
+								s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+							).Tooltip(f.Path)
+							fileSizeBadge(func() string { return formatSize(f.Size) })
+						})
+					}
+				})
 			})
 		})
+		dialogButtons(func() { a.dialogLargeFiles.Set(false); a.largeFileConfirm = nil }, "仍然继续", func() {
+			fn := a.largeFileConfirm
+			a.dialogLargeFiles.Set(false)
+			a.largeFileConfirm = nil
+			if fn != nil {
+				fn()
+			}
+		}, nil)
 	})
 }
 
@@ -1650,16 +1837,31 @@ func (a *App) errorDialog() {
 		dialogBounds(panel, 620, 480)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("操作失败")
-		ui.Text("操作失败").Style(dlgTitle, s.TextColor(s.Palette.Danger))
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Padding(10), s.Background(s.Palette.Background),
-			s.Radius(radiusMD), s.BorderWidth(1), s.BorderColor(colHairline)).Children(func() {
-			ui.Text(func() string { return cleanGitOutput(a.errorText.Get()) }).
-				Style(s.Font("monospace"), s.FontSize(fontSizeSM))
+		dialogHeaderTone(iconAlert, "操作失败",
+			"执行 Git 操作时返回了错误信息，可复制后排查或反馈。", colDangerText, colDangerBg)
+		ui.Column().Style(
+			s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+			s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline), s.Background(s.Palette.Surface),
+		).Children(func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Height(34),
+				s.Padding(0, 12), s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
+				s.Background(colSidebar), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconAlert).Style(s.Width(14), s.Height(14), s.TextColor(colDangerText))
+				ui.Text("错误详情").Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(colSecondary))
+				ui.Spacer()
+				copyBtn := toneMiniButton("复制错误", toneSoft)
+				copyBtn.Tooltip("复制全部错误信息")
+				copyBtn.OnClick(func() { a.copyText(a.errorText.Peek()) })
+			})
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(12, 14)).Children(func() {
+				ui.Text(func() string { return cleanGitOutput(a.errorText.Get()) }).
+					Style(s.Font("monospace"), s.FontSize(fontSizeSM))
+			})
 		})
 		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Button("复制错误").Style(plainButtonStyle).OnClick(func() { a.copyText(a.errorText.Peek()) })
-			ui.Spacer()
-			ui.PrimaryButton("关闭").Style(btnFontWeight, s.Cursor(s.CursorPointer)).OnClick(func() { a.dialogError.Set(false) })
+			dialogPrimaryButton("关闭", func() { a.dialogError.Set(false) }, nil)
 		})
 	})
 }
@@ -1943,15 +2145,26 @@ func (a *App) updateDialog() {
 		dialogBounds(panel, 660, 0)
 		panel.Style(s.Gap(spaceMD))
 		panel.Label("发现新版本")
-		ui.Text("发现新版本").Style(dlgTitle)
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
+		dialogHeader(iconDownload, "发现新版本", "检测到新的 ZGit 版本，下载安装并校验完成后应用会自动重启。")
+		ui.Row().Style(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Width(s.Fill),
+			s.Padding(10, 12), s.Radius(radiusLG), s.BorderWidth(1), s.BorderColor(colHairline),
+			s.Background(colSidebar),
+		).Children(func() {
+			ui.Row().Style(
+				s.Width(28), s.Height(28), s.Radius(radiusSM), s.Background(colAccentDim),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			).Children(func() {
+				ui.Icon(iconDownload).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.Accent))
+			})
 			ui.Text(func() string {
 				info := a.updatePending.Get()
 				if info == nil {
 					return ""
 				}
-				return "v" + Version + " → v" + info.Version
+				return "v" + Version + "  →  v" + info.Version
 			}).Style(s.FontSize(fontSizeXL), s.FontWeight(s.Semibold))
+			ui.Spacer()
 			ui.Text(func() string {
 				info := a.updatePending.Get()
 				if info == nil {
@@ -1960,12 +2173,11 @@ func (a *App) updateDialog() {
 				return "ZGit " + info.Version
 			}).Style(smallText)
 		})
-		ui.Column().Style(s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
-			ui.Text("更新日志").Style(s.FontSize(fontSizeMD), s.FontWeight(s.Semibold))
+		dialogSection(iconDoc, "更新日志", "是否立即下载并安装更新？安装完成后应用将自动重启。", func() {
 			ui.ScrollView().Style(
-				s.Width(s.Fill), s.MinHeight(160), s.MaxHeight(300),
-				s.BorderWidth(1), s.BorderColor(colHairline), s.Radius(radiusLG),
-				s.Background(s.Palette.Background),
+				s.Width(s.Fill), s.MinHeight(160), s.MaxHeight(280),
+				s.BorderWidth(1), s.BorderColor(colHairline), s.Radius(radiusMD),
+				s.Background(s.Palette.Surface),
 			).Children(func() {
 				ui.Text(func() string {
 					info := a.updatePending.Get()
@@ -1973,27 +2185,14 @@ func (a *App) updateDialog() {
 						return "本次更新包含若干改进与修复，详情见 GitHub Releases。"
 					}
 					return strings.TrimSpace(info.Notes)
-				}).Style(s.FontSize(fontSizeMD), s.Width(s.Fill), s.Padding(12, 14))
+				}).Style(s.FontSize(fontSizeSM), s.Width(s.Fill), s.Padding(10, 12))
 			})
 		})
-		ui.Text("是否立即下载并安装更新？安装完成后应用将自动重启。").Style(smallText)
-		ui.Row().Style(dlgFooter).Children(func() {
-			ui.Button("跳过该版本").Style(
-				s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-				btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
-				s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
-				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
-			).OnClick(func() { a.skipUpdate() })
-			ui.Spacer()
-			ui.Button("稍后").Style(
-				s.Height(30), s.Padding(0, 14), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-				btnBorder, btnBorderLine(toneSoft.border), s.Background(toneSoft.bg),
-				s.TextColor(toneSoft.text), s.FontSize(fontSizeSM), btnFontWeight,
-				s.Hover(s.Background(toneSoft.bgHover), s.BorderColor(toneSoft.borderHover)),
-			).OnClick(func() { a.dialogUpdate.Set(false) })
-			ui.PrimaryButton("立即更新").Style(s.Height(30), s.Padding(0, 16), s.Radius(radiusMD), s.FontSize(fontSizeSM), btnFontWeight, s.Cursor(s.CursorPointer)).
-				OnClick(func() { a.installUpdate() })
-		})
+		dialogFooter(func() {
+			skip := toneButton("跳过该版本", toneSoft, iconTabClose)
+			skip.Tooltip("不再提示该版本")
+			skip.OnClick(func() { a.skipUpdate() })
+		}, "稍后", func() { a.dialogUpdate.Set(false) }, "立即更新", func() { a.installUpdate() }, nil)
 	})
 }
 
@@ -2005,16 +2204,16 @@ func (a *App) updateOverlay() {
 			s.Align(s.Center), s.Justify(s.Center), s.Background(colOverlay),
 		).Hidden(func() bool { return !a.updateBusy.Get() }).Modal().Children(func() {
 			ui.Column().Style(
-				s.Width(420), s.Padding(22), s.Gap(spaceLG), s.Radius(radiusXL),
+				s.Width(440), s.Padding(24), s.Gap(spaceLG), s.Radius(radiusXL),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
 				s.Shadow(shadowDialog),
 			).Children(func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
 					ui.Row().Style(
-						s.Width(36), s.Height(36), s.Radius(radiusLG), s.Background(colAccentDim),
+						s.Width(38), s.Height(38), s.Radius(radiusLG), s.Background(colAccentDim),
 						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 					).Children(func() {
-						ui.Icon(iconDownload).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+						ui.Icon(iconDownload).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
 					})
 					ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
 						ui.Text("正在下载更新").Style(s.FontSize(fontSizeLG), s.FontWeight(s.Semibold))
@@ -2022,21 +2221,53 @@ func (a *App) updateOverlay() {
 							Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
 					})
 				})
-				ui.ProgressBar(func() float64 {
-					p := a.updateProg.Get()
-					if p.Total <= 0 {
-						return 0
-					}
-					return float64(p.Done) / float64(p.Total)
+				ui.Column().Style(s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
+						ui.Text("下载进度").Style(s.FontSize(fontSizeXS), s.TextColor(colMuted))
+						ui.Spacer()
+						ui.Text(func() string {
+							p := a.updateProg.Get()
+							if p.Total <= 0 {
+								return "准备中"
+							}
+							percent := int(float64(p.Done) * 100 / float64(p.Total))
+							return fmt.Sprintf("%d%%", percent)
+						}).Style(s.FontSize(fontSizeXS), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
+					})
+					ui.ProgressBar(func() float64 {
+						p := a.updateProg.Get()
+						if p.Total <= 0 {
+							return 0
+						}
+						return float64(p.Done) / float64(p.Total)
+					}).Style(
+						s.Height(6), s.MinHeight(6), s.MinWidth(0), s.Width(s.Fill),
+						s.Radius(radiusPill), s.Background(colBorderLight),
+					)
+					ui.Row().Style(
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Width(s.Fill),
+						s.Padding(10, 12), s.Radius(radiusMD), s.BorderWidth(1),
+						s.BorderColor(colHairline), s.Background(colSidebar),
+					).Children(func() {
+						ui.Spinner().Style(
+							s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent), s.NoShrink(true),
+						)
+						ui.Text(func() string {
+							p := a.updateProg.Get()
+							if p.Total <= 0 {
+								return "正在准备下载…"
+							}
+							return fmt.Sprintf("%s / %s", formatSize(p.Done), formatSize(p.Total))
+						}).Style(
+							s.Grow(1), s.MinWidth(0), s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+							s.SingleLine(true), s.MaxLines(1),
+						)
+						ui.Text("更新包").Style(
+							s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
+							s.TextColor(s.Palette.Accent), s.NoShrink(true),
+						)
+					})
 				})
-				ui.Text(func() string {
-					p := a.updateProg.Get()
-					if p.Total <= 0 {
-						return "正在准备下载…"
-					}
-					percent := int(float64(p.Done) * 100 / float64(p.Total))
-					return fmt.Sprintf("%d%% · %s / %s", percent, formatSize(p.Done), formatSize(p.Total))
-				}).Style(s.FontSize(fontSizeSM), s.TextColor(colSecondary), s.MinHeight(18))
 			})
 		})
 	})

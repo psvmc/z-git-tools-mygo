@@ -353,8 +353,9 @@ func (a *App) tagRow(t *Tab, tag models.TagInfo) {
 		ui.Icon(iconTag).Style(s.Width(13), s.Height(13), s.TextColor(colRefTag))
 		ui.Text(tag.Name).Style(s.FontSize(fontSizeSM), s.SingleLine(true), s.Grow(1))
 		ui.Show(func() bool { return len(tag.Remotes) > 0 }, func() {
-			ui.Text("远程").Style(s.FontSize(fontSizeXS), s.Padding(0, 5), s.Radius(radiusSM),
-				s.Background(colInfoBg), s.TextColor(colInfoText))
+			tonePill("远程", buttonTone{
+				bg: colInfoBg, border: colInfoBg, text: colInfoText, textHover: colInfoText,
+			})
 		})
 	})
 	row.Tooltip(func() string {
@@ -535,7 +536,9 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, gro
 					}
 					return colSecondary
 				}))
-			ui.Row().Style(countBadge).Children(func() {
+			ui.Row().Style(countBadge,
+				s.When(title == "冲突", s.Background(colDangerBg), s.TextColor(colDangerText)),
+			).Children(func() {
 				ui.Text(func() string { return fmt.Sprint(len(list())) })
 			})
 			// 文件状态色图例：悬停 ? 即可看到各字母与颜色的含义。
@@ -612,16 +615,13 @@ func (a *App) fileSection(t *Tab, title string, list func() []fileChangeRow, gro
 
 func (a *App) fileRow(t *Tab, r fileChangeRow) {
 	selected := func() bool { return t.Selected.Get()[r.File.Path] }
-	colour := fileStatusColor(r.File.Status)
 	// 大文件（≥ 1 MB）在工作区的字节数；查不到表示是正常大小的文件。
 	largeSize := func() (int64, bool) {
 		size, ok := t.FileSizes.Get()[r.File.Path]
 		return size, ok
 	}
 	row := ui.Row().Style(fileRowStyle).Checked(selected).Children(func() {
-		ui.Row().Style(fileStatusBox, s.Background(colour.Alpha(0.14)), s.TextColor(colour)).Children(func() {
-			ui.Text(fileStatusText(r.File.Status))
-		})
+		fileStatusBadge(r.File.Status)
 		ui.Row().Style(fileNameRow).Children(func() {
 			ui.Text(r.File.Path).Style(filePathText, s.MinWidth(0),
 				s.TextColor(func() s.Color {
@@ -631,11 +631,9 @@ func (a *App) fileRow(t *Tab, r fileChangeRow) {
 					return s.Palette.Text
 				}))
 			ui.Show(func() bool { _, ok := largeSize(); return ok }, func() {
-				ui.Row().Style(fileSizeTag).Children(func() {
-					ui.Text(func() string {
-						size, _ := largeSize()
-						return formatSize(size)
-					})
+				fileSizeBadge(func() string {
+					size, _ := largeSize()
+					return formatSize(size)
 				})
 			})
 		})
@@ -692,6 +690,22 @@ func fileStatusColor(status string) s.Color {
 	default:
 		return colSecondary
 	}
+}
+
+// fileStatusBadge 是文件列表中统一的字母徽章：工作区、丢弃弹窗与提交详情共用。
+func fileStatusBadge(status string) ui.Element {
+	colour := fileStatusColor(status)
+	return ui.Row().Style(fileStatusBox, s.Background(colour.Alpha(0.14)), s.TextColor(colour)).
+		Children(func() {
+			ui.Text(fileStatusText(status))
+		})
+}
+
+// fileSizeBadge 是文件后的大文件大小胶囊：工作区与大文件提醒弹窗共用。
+func fileSizeBadge(size func() string) ui.Element {
+	return ui.Row().Style(fileSizeTag).Children(func() {
+		ui.Text(size)
+	})
 }
 
 func (a *App) commitPanel(t *Tab) {

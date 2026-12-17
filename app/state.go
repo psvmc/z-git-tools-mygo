@@ -18,12 +18,13 @@ import (
 )
 
 const (
-	welcomeTabID   = "__welcome__"
-	maxRepoTabs    = 6
-	commitPageSize = 200
-	minAutoRefresh = models.MinAutoRefreshIntervalSec
-	largeFileLimit = int64(1024 * 1024)
-	largeFileShown = 8
+	welcomeTabID         = "__welcome__"
+	maxRepoTabs          = 6
+	commitPageSize       = 200
+	minAutoRefresh       = models.MinAutoRefreshIntervalSec
+	largeFileLimit       = int64(1024 * 1024)
+	largeFileVisibleRows = 8
+	largeFileRowHeight   = 32
 )
 
 // Tab 是单个仓库标签页的完整状态。所有会变化的数据都放在信号中，

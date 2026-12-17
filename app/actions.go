@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -20,12 +21,11 @@ func (a *App) runAction(t *Tab, label string, fn func(*Tab) error, success strin
 	a.runActionEx(t, true, label, fn, success)
 }
 
-// runActionSilent 执行一次本地快速操作：不显示全局遮罩，避免操作太快时遮罩一闪一闪。
-// 后台执行、错误处理与刷新逻辑和 runAction 一致，只是完全不触碰 a.busy。
-func (a *App) runActionSilent(t *Tab, fn func(*Tab) error, success string) {
-	a.runActionEx(t, false, "", fn, success)
-}
+// bulkActionBusyDelay 是批量暂存 / 取消暂存延迟显示遮罩的阈值：
+// 少量文件瞬间完成时不闪现遮罩，大量文件耗时较久时才出现进度动画。
+const bulkActionBusyDelay = 120 * time.Millisecond
 
+// runActionEx 执行本地操作；showBusy 为 true 时立即显示全局遮罩。
 func (a *App) runActionEx(t *Tab, showBusy bool, label string, fn func(*Tab) error, success string) {
 	if t == nil {
 		return
@@ -52,6 +52,47 @@ func (a *App) runActionEx(t *Tab, showBusy bool, label string, fn func(*Tab) err
 		}
 		a.goBackground(name, run)
 	}
+}
+
+func (a *App) runActionDelayedBusy(t *Tab, label string, fn func(*Tab) error, success string) {
+	if t == nil {
+		return
+	}
+	var finished atomic.Bool
+	timer := time.AfterFunc(bulkActionBusyDelay, func() {
+		if finished.Load() {
+			return
+		}
+		a.ui(func() {
+			// 后台任务可能刚完成，进入主线程后再确认一次，避免遮罩残留。
+			if finished.Load() {
+				return
+			}
+			a.busyMsg.Set(label)
+			a.busy.Set(true)
+		})
+	})
+	run := func() {
+		defer func() {
+			finished.Store(true)
+			timer.Stop()
+		}()
+		err := fn(t)
+		finished.Store(true)
+		timer.Stop()
+		a.ui(func() {
+			a.busy.Set(false)
+			if err != nil {
+				a.handleGitError(t, err, func() { a.runActionDelayedBusy(t, label, fn, success) })
+				return
+			}
+			if success != "" {
+				a.toast(success)
+			}
+			a.refreshLocalAsync(t, nil)
+		})
+	}
+	a.runBackground(label, func() { a.busy.Set(false) }, run)
 }
 
 func (a *App) runNetworkAction(t *Tab, label string, fn func(*Tab) error, success string) {
@@ -173,27 +214,30 @@ func (a *App) toggleFile(t *Tab, path string) {
 	t.Selected.Set(next)
 }
 
-func (a *App) stageFiles(t *Tab, paths []string, silent bool) {
+// stageFiles 暂存指定文件；bulk 为 true 时（全部暂存）延迟显示遮罩，
+// 文件多、耗时较久时出现进度动画，少量文件秒完成则不闪现遮罩。
+func (a *App) stageFiles(t *Tab, paths []string, bulk bool) {
 	if len(paths) == 0 {
 		return
 	}
 	fn := func(t *Tab) error { return gitpkg.Stage(t.Path, paths) }
 	msg := fmt.Sprintf("已暂存 %d 个文件", len(paths))
-	if silent {
-		a.runActionSilent(t, fn, msg)
+	if bulk {
+		a.runActionDelayedBusy(t, fmt.Sprintf("正在暂存 %d 个文件…", len(paths)), fn, msg)
 		return
 	}
 	a.runAction(t, "正在暂存…", fn, msg)
 }
 
-func (a *App) unstageFiles(t *Tab, paths []string, silent bool) {
+// unstageFiles 取消暂存指定文件；bulk 为 true 时（全部取消）同样使用延迟遮罩。
+func (a *App) unstageFiles(t *Tab, paths []string, bulk bool) {
 	if len(paths) == 0 {
 		return
 	}
 	fn := func(t *Tab) error { return gitpkg.Unstage(t.Path, paths) }
 	msg := fmt.Sprintf("已取消暂存 %d 个文件", len(paths))
-	if silent {
-		a.runActionSilent(t, fn, msg)
+	if bulk {
+		a.runActionDelayedBusy(t, fmt.Sprintf("正在取消暂存 %d 个文件…", len(paths)), fn, msg)
 		return
 	}
 	a.runAction(t, "正在取消暂存…", fn, msg)
