@@ -50,29 +50,30 @@ var (
 	colMuted       = s.LightDark(s.Hex("#94a3b8"), s.Hex("#64748b"))
 	colBorderLight = s.LightDark(s.Hex("#e8edf4"), s.Hex("#243147"))
 	// 分隔线与卡片描边用低透明度中性色，比纯色边线更轻，层次也更干净。
-	colHairline     = s.LightDark(s.RGBA(15, 23, 42, 0.06), s.RGBA(148, 163, 184, 0.10))
-	colCardBorder   = s.LightDark(s.RGBA(15, 23, 42, 0.08), s.RGBA(148, 163, 184, 0.16))
-	colFieldBorder  = s.LightDark(s.Hex("#dbe3ee"), s.RGBA(148, 163, 184, 0.26))
-	colSidebar      = s.LightDark(s.Hex("#f8fafc"), s.Hex("#172033"))
-	colTabInactive  = s.LightDark(s.Hex("#eef2f8"), s.RGBA(148, 163, 184, 0.14))
-	colTabHover     = s.LightDark(s.Hex("#e2e9f4"), s.RGBA(148, 163, 184, 0.22))
-	colTabBorderHi  = s.LightDark(s.RGBA(15, 23, 42, 0.14), s.RGBA(148, 163, 184, 0.28))
-	colAccentBorder = s.LightDark(s.RGBA(34, 184, 168, 0.30), s.RGBA(45, 212, 191, 0.32))
-	colHover        = s.LightDark(s.RGBA(15, 23, 42, 0.04), s.RGBA(148, 163, 184, 0.08))
-	colAccentDim    = s.LightDark(s.RGBA(34, 184, 168, 0.09), s.RGBA(45, 212, 191, 0.11))
-	colAccentSel    = s.LightDark(s.RGBA(34, 184, 168, 0.14), s.RGBA(45, 212, 191, 0.13))
-	colRowHover     = s.LightDark(s.RGBA(34, 184, 168, 0.06), s.RGBA(45, 212, 191, 0.08))
-	colLocalHead    = s.LightDark(s.Hex("#ecfdf5"), s.RGBA(45, 212, 191, 0.12))
-	colWarnText     = s.LightDark(s.Hex("#b45309"), s.Hex("#fbbf24"))
-	colWarnBg       = s.LightDark(s.RGBA(245, 158, 11, 0.12), s.RGBA(245, 158, 11, 0.12))
-	colWarnBorder   = s.LightDark(s.RGBA(245, 158, 11, 0.28), s.RGBA(245, 158, 11, 0.30))
-	colSuccessText  = s.LightDark(s.Hex("#047857"), s.Hex("#6ee7b7"))
-	colSuccessBg    = s.LightDark(s.RGBA(16, 185, 129, 0.10), s.RGBA(16, 185, 129, 0.14))
-	colInfoText     = s.LightDark(s.Hex("#1d4ed8"), s.Hex("#93c5fd"))
-	colInfoBg       = s.LightDark(s.RGBA(59, 130, 246, 0.10), s.RGBA(59, 130, 246, 0.14))
-	colDangerText   = s.LightDark(s.Hex("#b91c1c"), s.Hex("#fca5a5"))
-	colDangerBg     = s.LightDark(s.RGBA(239, 68, 68, 0.10), s.RGBA(239, 68, 68, 0.12))
-	white           = s.Hex("#ffffff")
+	colHairline           = s.LightDark(s.RGBA(15, 23, 42, 0.06), s.RGBA(148, 163, 184, 0.10))
+	colCardBorder         = s.LightDark(s.RGBA(15, 23, 42, 0.08), s.RGBA(148, 163, 184, 0.16))
+	colFieldBorder        = s.LightDark(s.Hex("#dbe3ee"), s.RGBA(148, 163, 184, 0.26))
+	colSidebar            = s.LightDark(s.Hex("#f8fafc"), s.Hex("#172033"))
+	colTabInactive        = s.LightDark(s.Hex("#eef2f8"), s.RGBA(148, 163, 184, 0.14))
+	colTabHover           = s.LightDark(s.Hex("#e2e9f4"), s.RGBA(148, 163, 184, 0.22))
+	colTabBorderHi        = s.LightDark(s.RGBA(15, 23, 42, 0.14), s.RGBA(148, 163, 184, 0.28))
+	colAccentBorder       = s.LightDark(s.RGBA(34, 184, 168, 0.30), s.RGBA(45, 212, 191, 0.32))
+	colAccentBorderStrong = s.LightDark(s.RGBA(34, 184, 168, 0.55), s.RGBA(45, 212, 191, 0.55))
+	colHover              = s.LightDark(s.RGBA(15, 23, 42, 0.04), s.RGBA(148, 163, 184, 0.08))
+	colAccentDim          = s.LightDark(s.RGBA(34, 184, 168, 0.09), s.RGBA(45, 212, 191, 0.11))
+	colAccentSel          = s.LightDark(s.RGBA(34, 184, 168, 0.14), s.RGBA(45, 212, 191, 0.13))
+	colRowHover           = s.LightDark(s.RGBA(34, 184, 168, 0.06), s.RGBA(45, 212, 191, 0.08))
+	colLocalHead          = s.LightDark(s.Hex("#ecfdf5"), s.RGBA(45, 212, 191, 0.12))
+	colWarnText           = s.LightDark(s.Hex("#b45309"), s.Hex("#fbbf24"))
+	colWarnBg             = s.LightDark(s.RGBA(245, 158, 11, 0.12), s.RGBA(245, 158, 11, 0.12))
+	colWarnBorder         = s.LightDark(s.RGBA(245, 158, 11, 0.28), s.RGBA(245, 158, 11, 0.30))
+	colSuccessText        = s.LightDark(s.Hex("#047857"), s.Hex("#6ee7b7"))
+	colSuccessBg          = s.LightDark(s.RGBA(16, 185, 129, 0.10), s.RGBA(16, 185, 129, 0.14))
+	colInfoText           = s.LightDark(s.Hex("#1d4ed8"), s.Hex("#93c5fd"))
+	colInfoBg             = s.LightDark(s.RGBA(59, 130, 246, 0.10), s.RGBA(59, 130, 246, 0.14))
+	colDangerText         = s.LightDark(s.Hex("#b91c1c"), s.Hex("#fca5a5"))
+	colDangerBg           = s.LightDark(s.RGBA(239, 68, 68, 0.10), s.RGBA(239, 68, 68, 0.12))
+	white                 = s.Hex("#ffffff")
 
 	// 遮罩、提交引用与文件状态等语义色统一收拢在这里。
 	colOverlay        = s.RGBA(0, 0, 0, 0.32)
@@ -314,21 +315,11 @@ var (
 	tabChip = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12), s.Height(32),
 		s.MaxWidth(240), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(colTabInactive),
-		s.TextColor(colSecondary), s.FontSize(fontSizeMD), s.FontWeight(s.Medium),
+		s.Background(colTabInactive), s.BorderWidth(2), s.BorderColor(colTabInactive),
+		s.TextColor(colSecondary), s.FontSize(fontSizeMD),
 		s.Hover(s.Background(colTabHover), s.BorderColor(colTabHover), s.TextColor(s.Palette.Text)),
-		s.Checked(s.Background(s.Palette.Surface), s.BorderColor(colAccentBorder),
-			s.TextColor(s.Palette.Accent), s.FontWeight(s.Semibold), s.Shadow(shadowCard)),
-	)
-	// homeTabChip 与 tabChip 一致，但选中时保持字重不变，仅改变底色、描边和文字颜色。
-	homeTabChip = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12), s.Height(32),
-		s.MaxWidth(240), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
-		s.Background(colTabInactive), s.BorderWidth(1), s.BorderColor(colTabInactive),
-		s.TextColor(colSecondary), s.FontSize(fontSizeMD), s.FontWeight(s.Medium),
-		s.Hover(s.Background(colTabHover), s.BorderColor(colTabHover), s.TextColor(s.Palette.Text)),
-		s.Checked(s.Background(s.Palette.Surface), s.BorderColor(colAccentBorder),
-			s.TextColor(s.Palette.Accent), s.Shadow(shadowCard)),
+		s.Checked(s.Background(s.Palette.Surface), s.BorderColor(colAccentBorderStrong),
+			s.TextColor(s.Palette.Accent), s.Shadow(shadowRaised)),
 	)
 	tabAdd = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Width(32), s.Height(32),
@@ -343,7 +334,6 @@ var (
 		s.TextColor(colMuted), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.RGBA(239, 68, 68, 0.12)), s.TextColor(s.Palette.Danger)),
 	)
-	dirtyDot   = s.Of(s.Width(6), s.Height(6), s.Radius(radiusPill), s.Background(s.Palette.Warning))
 	tabActions = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 14),
 		s.BorderWidth(0, 0, 0, 0.5), s.BorderColor(colHairline), s.NoShrink(true),

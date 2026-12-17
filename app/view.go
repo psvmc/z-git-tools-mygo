@@ -189,34 +189,57 @@ func (a *App) titleBar() {
 }
 
 func (a *App) tabBar() {
+	// tabLabel 用透明加粗副本占位：标签宽度始终按加粗字重计算，
+	// 选中 / 未选中只切换可见文字的粗细，不会推动后面的标签。
+	tabLabel := func(text func() string, active func() bool, pending func() bool) {
+		ui.ZStack().Style(s.Justify(s.Start), s.Align(s.Center)).Children(func() {
+			ui.Text(text).Style(
+				s.FontWeight(s.Bold), s.TextColor(s.Transparent),
+				s.SingleLine(true), s.MaxLines(1),
+			)
+			ui.Text(text).Style(
+				s.SingleLine(true), s.MaxLines(1),
+				s.FontWeight(func() s.Weight {
+					// 黄色提示标签无论是否选中都保持加粗。
+					if active() || (pending != nil && pending()) {
+						return s.Bold
+					}
+					return s.Regular
+				}),
+				s.TextColor(func() s.Color {
+					// 有待提交或与远程不一致时整段标题变为提示黄，代替原先的小圆点。
+					if pending != nil && pending() {
+						return s.Palette.Warning
+					}
+					if active() {
+						return s.Palette.Accent
+					}
+					return colSecondary
+				}),
+			)
+		})
+	}
 	ui.Row().Style(tabBarStyle).Children(func() {
 		ui.Row().Style(tabNav).Children(func() {
 			homeActive := func() bool { return a.activeID.Get() == welcomeTabID }
-			home := ui.Row().Style(homeTabChip, s.MinWidth(84), s.Padding(0, 14)).Checked(homeActive).Children(func() {
+			home := ui.Row().Style(tabChip, s.MinWidth(84), s.Padding(0, 14)).Checked(homeActive).Children(func() {
 				ui.Icon(iconHome).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
 					if homeActive() {
 						return s.Palette.Accent
 					}
 					return colMuted
 				}))
-				ui.Text("主页")
+				tabLabel(func() string { return "主页" }, homeActive, nil)
 			})
 			home.OnClick(func() { a.setActive(welcomeTabID) })
 
 			ui.For(a.tabs, func(t *Tab) string { return t.ID }, func(t *Tab) {
 				active := func() bool { return a.activeID.Get() == t.ID }
+				pending := func() bool {
+					return hasPendingSubmit(t.Repo.Get(), t.Status.Get(), t.Branches.Get())
+				}
 				chip := ui.Row().Style(tabChip).Checked(active).Children(func() {
-					ui.Text(t.Name).Style(s.MaxLines(1), s.SingleLine(true), s.TextColor(func() s.Color {
-						if active() {
-							return s.Palette.Accent
-						}
-						return s.Palette.Text
-					}))
-					ui.Show(func() bool {
-						return hasPendingSubmit(t.Repo.Get(), t.Status.Get(), t.Branches.Get())
-					}, func() {
-						ui.Box().Style(dirtyDot).Tooltip("有待提交或与远程不一致")
-					})
+					tabLabel(func() string { return t.Name }, active, pending)
 					ui.Row().Style(tabClose).Label("关闭标签").OnClick(func() { a.closeTab(t.ID) }).Children(func() {
 						ui.Icon(iconTabClose).Style(s.Width(11), s.Height(11))
 					})
