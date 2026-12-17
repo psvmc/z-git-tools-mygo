@@ -1793,16 +1793,17 @@ func (a *App) commitPushOverlay() {
 			s.Align(s.Center), s.Justify(s.Center), s.Background(colOverlay),
 		).Hidden(func() bool { return !a.dialogCommitPush.Get() }).Modal().Children(func() {
 			ui.Column().Style(
-				s.Width(460), s.Padding(22), s.Gap(spaceLG), s.Radius(radiusXL),
+				s.Width(440), s.Padding(24), s.Gap(spaceLG), s.Radius(radiusXL),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
 				s.Shadow(shadowDialog),
 			).Children(func() {
+				// 标题区：图标徽章 + 标题/说明。
 				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
 					ui.Row().Style(
-						s.Width(36), s.Height(36), s.Radius(radiusLG), s.Background(colAccentDim),
+						s.Width(38), s.Height(38), s.Radius(radiusLG), s.Background(colAccentDim),
 						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 					).Children(func() {
-						ui.Icon(iconPush).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+						ui.Icon(iconPush).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
 					})
 					ui.Column().Style(s.Gap(spaceXS), s.MinWidth(0)).Children(func() {
 						ui.Text("提交并推送").Style(s.FontSize(fontSizeLG), s.FontWeight(s.Semibold))
@@ -1811,13 +1812,15 @@ func (a *App) commitPushOverlay() {
 					})
 				})
 
-				// 步骤用胶囊表示进度：已完成打勾、进行中强调色、未开始灰字。
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM)).Children(func() {
+				// 步骤条：三等分胶囊，已完成实心打勾、进行中主色描边、未开始显示序号。
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
+				).Children(func() {
 					for i, label := range steps {
 						ui.Row().Style(
-							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
-							s.Height(28), s.Padding(0, 11), s.Radius(radiusPill), s.BorderWidth(1),
-							s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
+							s.Gap(spaceSM), s.Grow(1), s.Height(34), s.Padding(0, 8),
+							s.Radius(radiusMD), s.BorderWidth(1),
 							s.BorderColor(func() s.Color {
 								switch {
 								case a.commitPushStep.Get() > i:
@@ -1825,7 +1828,7 @@ func (a *App) commitPushOverlay() {
 								case a.commitPushStep.Get() == i:
 									return s.Palette.Accent
 								}
-								return colBorderLight
+								return colHairline
 							}),
 							s.Background(func() s.Color {
 								switch {
@@ -1834,47 +1837,100 @@ func (a *App) commitPushOverlay() {
 								case a.commitPushStep.Get() == i:
 									return colAccentSel
 								}
-								return s.Transparent
-							}),
-							s.TextColor(func() s.Color {
-								if a.commitPushStep.Get() >= i {
-									return s.Palette.Accent
-								}
-								return colMuted
+								return colSidebar
 							}),
 						).Children(func() {
-							ui.Show(func() bool { return a.commitPushStep.Get() > i }, func() {
-								ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.Accent))
-							}, func() {
-								ui.Box().Style(
-									s.Width(6), s.Height(6), s.Radius(radiusPill),
-									s.Background(func() s.Color {
-										if a.commitPushStep.Get() == i {
-											return s.Palette.Accent
-										}
-										return colMuted
-									}),
-								)
-							})
-							ui.Text(label)
-						})
-						if i < len(steps)-1 {
-							ui.Box().Style(
-								s.Width(12), s.Height(2), s.Radius(radiusPill),
-								s.Background(func() s.Color {
-									if a.commitPushStep.Get() > i {
+							ui.Row().Style(
+								s.Width(18), s.Height(18), s.Radius(radiusPill),
+								s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+								s.BorderWidth(1),
+								s.BorderColor(func() s.Color {
+									if a.commitPushStep.Get() >= i {
 										return s.Palette.Accent
 									}
 									return colBorderLight
 								}),
+								s.Background(func() s.Color {
+									switch {
+									case a.commitPushStep.Get() > i:
+										return s.Palette.Accent
+									case a.commitPushStep.Get() == i:
+										return colAccentDim
+									}
+									return s.Transparent
+								}),
+							).Children(func() {
+								ui.Show(func() bool { return a.commitPushStep.Get() > i }, func() {
+									ui.Icon(iconCheck).Style(
+										s.Width(11), s.Height(11), s.TextColor(s.Palette.AccentText),
+									)
+								}, func() {
+									ui.Text(fmt.Sprint(i+1)).Style(
+										s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
+										s.TextColor(func() s.Color {
+											if a.commitPushStep.Get() == i {
+												return s.Palette.Accent
+											}
+											return colMuted
+										}),
+									)
+								})
+							})
+							ui.Text(label).Style(
+								s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+								s.TextColor(func() s.Color {
+									if a.commitPushStep.Get() >= i {
+										return s.Palette.Accent
+									}
+									return colMuted
+								}),
 							)
-						}
+						})
 					}
 				})
 
-				ui.Text(func() string { return a.commitPushText.Get() }).Style(
-					s.FontSize(fontSizeSM), s.TextColor(colSecondary), s.MinHeight(18),
-				)
+				// 进度条 + 当前操作状态卡片，与批量同步浮层保持同一套进度语言。
+				ui.Column().Style(s.Gap(spaceSM), s.Width(s.Fill)).Children(func() {
+					ui.ProgressBar(func() float64 {
+						step := a.commitPushStep.Get()
+						if step < 0 {
+							return 0
+						}
+						if step >= len(steps) {
+							return 1
+						}
+						return float64(step+1) / float64(len(steps))
+					}).Style(
+						s.Height(6), s.MinHeight(6), s.MinWidth(0), s.Width(s.Fill),
+						s.Radius(radiusPill), s.Background(colBorderLight),
+					)
+					ui.Row().Style(
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD), s.Width(s.Fill),
+						s.Padding(10, 12), s.Radius(radiusMD), s.BorderWidth(1),
+						s.BorderColor(colHairline), s.Background(colSidebar),
+					).Children(func() {
+						ui.Spinner().Style(
+							s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent), s.NoShrink(true),
+						)
+						ui.Text(func() string { return a.commitPushText.Get() }).Style(
+							s.Grow(1), s.MinWidth(0), s.FontSize(fontSizeSM), s.FontWeight(s.Medium),
+							s.SingleLine(true), s.MaxLines(1),
+						)
+						ui.Text(func() string {
+							step := a.commitPushStep.Get()
+							if step < 0 {
+								step = 0
+							}
+							if step >= len(steps) {
+								step = len(steps) - 1
+							}
+							return fmt.Sprintf("%d / %d", step+1, len(steps))
+						}).Style(
+							s.FontSize(fontSizeXS), s.FontWeight(s.Semibold),
+							s.TextColor(s.Palette.Accent), s.NoShrink(true),
+						)
+					})
+				})
 			})
 		})
 	})
