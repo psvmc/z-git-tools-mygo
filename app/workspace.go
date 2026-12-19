@@ -32,9 +32,11 @@ func (a *App) workspaceView(t *Tab) {
 
 func (a *App) toolbarView(t *Tab) {
 	ui.Row().Style(toolbarStyle).Children(func() {
-		disabled := func() bool { return a.busy.Get() || t.Pulling.Get() }
+		disabled := func() bool {
+			return a.busy.Get() || t.Fetching.Get() || t.Pushing.Get() || t.Pulling.Get()
+		}
 
-		push := toneButton("推送", toneAccent, iconPush)
+		push := toneButtonBusy("推送", toneAccent, iconPush, func() bool { return t.Pushing.Get() })
 		push.Disabled(disabled)
 		push.OnClick(func() {
 			if len(t.Remotes.Get()) == 0 {
@@ -45,7 +47,7 @@ func (a *App) toolbarView(t *Tab) {
 		})
 
 		// 获取与拉取保留各自的功能色，其余网络与本地操作统一中性色。
-		fetch := toneButton("获取", toneFetch, iconFetch)
+		fetch := toneButtonBusy("获取", toneFetch, iconFetch, func() bool { return t.Fetching.Get() })
 		fetch.Disabled(disabled)
 		fetch.OnClick(func() { a.doFetch(t) })
 

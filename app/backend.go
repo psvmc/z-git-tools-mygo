@@ -416,7 +416,8 @@ func (a *App) openRepositoryFlow() {
 }
 
 func (a *App) cloneRepository(url, parent, folder string) {
-	a.dialogClone.Set(false)
+	// 克隆可能很慢：保留弹窗并显示内联进度，不锁住整个窗口。
+	a.cloneBusy.Set(true)
 	parent = strings.TrimSpace(parent)
 	if parent != "" {
 		if abs, err := filepath.Abs(parent); err == nil {
@@ -430,13 +431,15 @@ func (a *App) cloneRepository(url, parent, folder string) {
 	if strings.TrimSpace(folder) != "" {
 		target = filepath.Join(parent, strings.TrimSpace(folder))
 	}
-	a.withBusy("正在克隆仓库…", func() {
+	a.runNetTask("正在克隆仓库…", func() {
+		defer a.ui(func() { a.cloneBusy.Set(false) })
 		info, err := gitpkg.Clone(url, target)
 		a.ui(func() {
 			if err != nil {
 				a.showError(err)
 				return
 			}
+			a.dialogClone.Set(false)
 			a.openTabByPath(info.Path, true)
 			a.toast("克隆完成")
 		})

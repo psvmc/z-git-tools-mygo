@@ -59,6 +59,7 @@ func (a *App) runActionDelayedBusy(t *Tab, label string, fn func(*Tab) error, su
 		return
 	}
 	var finished atomic.Bool
+	var busyID atomic.Uint64
 	timer := time.AfterFunc(bulkActionBusyDelay, func() {
 		if finished.Load() {
 			return
@@ -68,20 +69,32 @@ func (a *App) runActionDelayedBusy(t *Tab, label string, fn func(*Tab) error, su
 			if finished.Load() {
 				return
 			}
-			a.busyMsg.Set(label)
-			a.busy.Set(true)
+			id := a.beginBusy(label)
+			busyID.Store(id)
+			// beginBusy 与后台完成之间存在竞态：完成后再确认一次，
+			// 已结束的任务不会留下遮罩。
+			if finished.Load() {
+				a.endBusy(id)
+				busyID.Store(0)
+			}
 		})
 	})
+	endDelayedBusy := func() {
+		if id := busyID.Load(); id != 0 {
+			a.endBusy(id)
+		}
+	}
 	run := func() {
 		defer func() {
 			finished.Store(true)
 			timer.Stop()
+			if id := busyID.Load(); id != 0 {
+				a.ui(endDelayedBusy)
+			}
 		}()
 		err := fn(t)
-		finished.Store(true)
-		timer.Stop()
 		a.ui(func() {
-			a.busy.Set(false)
+			endDelayedBusy()
 			if err != nil {
 				a.handleGitError(t, err, func() { a.runActionDelayedBusy(t, label, fn, success) })
 				return
@@ -92,16 +105,44 @@ func (a *App) runActionDelayedBusy(t *Tab, label string, fn func(*Tab) error, su
 			a.refreshLocalAsync(t, nil)
 		})
 	}
-	a.runBackground(label, func() { a.busy.Set(false) }, run)
+	a.runBackground(label, endDelayedBusy, run)
 }
 
+// runNetworkAction 执行网络操作：只显示非模态状态条，窗口保持可操作。
 func (a *App) runNetworkAction(t *Tab, label string, fn func(*Tab) error, success string) {
-	a.runAction(t, label, func(t *Tab) error {
-		if err := gitpkg.RequireHTTPSCredentials(t.Path); err != nil {
-			return err
+	a.runNetworkActionBusy(t, label, fn, success, nil)
+}
+
+// runNetworkActionBusy 与 runNetworkAction 相同，但额外驱动一个按钮级忙碌信号，
+// 让「获取」「推送」各自显示加载动画，不会互相串台。
+func (a *App) runNetworkActionBusy(t *Tab, label string, fn func(*Tab) error, success string, busy *ui.Signal[bool]) {
+	if t == nil {
+		return
+	}
+	if busy != nil {
+		busy.Set(true)
+	}
+	a.runNetTask(label, func() {
+		defer func() {
+			if busy != nil {
+				a.ui(func() { busy.Set(false) })
+			}
+		}()
+		err := gitpkg.RequireHTTPSCredentials(t.Path)
+		if err == nil {
+			err = fn(t)
 		}
-		return fn(t)
-	}, success)
+		a.ui(func() {
+			if err != nil {
+				a.handleGitError(t, err, func() { a.runNetworkActionBusy(t, label, fn, success, busy) })
+				return
+			}
+			if success != "" {
+				a.toast(success)
+			}
+			a.refreshLocalAsync(t, nil)
+		})
+	}, nil)
 }
 
 func (a *App) refreshActive(includeDetails bool) {
@@ -126,7 +167,10 @@ func (a *App) retryActive() {
 }
 
 func (a *App) doFetch(t *Tab) {
-	a.runNetworkAction(t, "正在获取远程更新…", func(t *Tab) error { return gitpkg.Fetch(t.Path) }, "获取完成")
+	if t == nil || t.Fetching.Peek() {
+		return
+	}
+	a.runNetworkActionBusy(t, "正在获取远程更新…", func(t *Tab) error { return gitpkg.Fetch(t.Path) }, "获取完成", t.Fetching)
 }
 
 func (a *App) doPull(t *Tab) {
@@ -153,9 +197,12 @@ func (a *App) doPull(t *Tab) {
 }
 
 func (a *App) doPush(t *Tab) {
-	a.runNetworkAction(t, "正在推送…", func(t *Tab) error {
+	if t == nil || t.Pushing.Peek() {
+		return
+	}
+	a.runNetworkActionBusy(t, "正在推送…", func(t *Tab) error {
 		return gitpkg.Push(t.Path)
-	}, "推送完成")
+	}, "推送完成", t.Pushing)
 }
 
 func (a *App) doFetchAfterPushRejected(t *Tab) {
@@ -446,9 +493,12 @@ func (a *App) doCommitPushRetry(t *Tab, msg string) {
 
 func (a *App) pushWithOptions(t *Tab, opts models.PushOptions) {
 	a.dialogPush.Set(false)
-	a.runNetworkAction(t, "正在推送…", func(t *Tab) error {
+	if t == nil || t.Pushing.Peek() {
+		return
+	}
+	a.runNetworkActionBusy(t, "正在推送…", func(t *Tab) error {
 		return gitpkg.PushWithOptions(t.Path, opts)
-	}, "推送完成")
+	}, "推送完成", t.Pushing)
 }
 
 // ---- 分支 ----
@@ -558,19 +608,27 @@ func (a *App) createTag(t *Tab, name, message, at string) {
 		return
 	}
 	hasRemote := a.hasRemote(t)
-	a.withBusy(map[bool]string{true: "正在创建并推送标签…", false: "正在创建标签…"}[hasRemote], func() {
+	remoteName := ""
+	if hasRemote && len(t.Remotes.Peek()) > 0 {
+		remoteName = t.Remotes.Peek()[0].Name
+	}
+	label := "正在创建标签…"
+	if hasRemote {
+		label = "正在创建并推送标签…"
+	}
+	a.runNetTask(label, func() {
 		var err error
 		if at != "" {
 			err = gitpkg.CreateTagAt(t.Path, name, message, at)
 		} else {
 			err = gitpkg.CreateTag(t.Path, name, message)
 		}
-		if err == nil && hasRemote && len(t.Remotes.Peek()) > 0 {
-			err = gitpkg.PushTag(t.Path, t.Remotes.Peek()[0].Name, name)
+		if err == nil && remoteName != "" {
+			err = gitpkg.PushTag(t.Path, remoteName, name)
 		}
 		a.ui(func() {
 			if err != nil {
-				if hasRemote && gitErrorKind(err.Error()) == "" {
+				if remoteName != "" && gitErrorKind(err.Error()) == "" {
 					a.showError(fmt.Errorf("标签已创建，但推送失败：%v", err))
 				} else {
 					a.handleGitError(t, err, func() {})
@@ -578,7 +636,7 @@ func (a *App) createTag(t *Tab, name, message, at string) {
 				a.refreshLocalAsync(t, nil)
 				return
 			}
-			if hasRemote {
+			if remoteName != "" {
 				a.toast("已创建并推送标签 " + name)
 			} else {
 				a.toast("已创建标签 " + name)
@@ -604,9 +662,21 @@ func (a *App) openDeleteTag(t *Tab, name string) {
 
 func (a *App) deleteTag(t *Tab, name string, remote bool) {
 	a.dialogDeleteTag.Set(false)
-	a.runAction(t, "正在删除标签…", func(t *Tab) error {
-		return gitpkg.DeleteTag(t.Path, name, remote)
-	}, map[bool]string{true: "已删除标签（含远端）", false: "已删除标签"}[remote])
+	label := "正在删除标签…"
+	if remote {
+		label = "正在删除标签（含远端）…"
+	}
+	a.runNetTask(label, func() {
+		err := gitpkg.DeleteTag(t.Path, name, remote)
+		a.ui(func() {
+			if err != nil {
+				a.handleGitError(t, err, func() { a.deleteTag(t, name, remote) })
+				return
+			}
+			a.toast(map[bool]string{true: "已删除标签（含远端）", false: "已删除标签"}[remote])
+			a.refreshLocalAsync(t, nil)
+		})
+	}, nil)
 }
 
 func (a *App) pushTag(t *Tab, name string) {
@@ -626,52 +696,66 @@ func (a *App) openCommitDetail(t *Tab, hash string) {
 	if hash == "" {
 		return
 	}
-	a.withBusy("正在加载提交详情…", func() {
-		var detail models.CommitInfo
-		for _, c := range t.Commits.Peek() {
-			if c.Hash == hash {
-				detail = c
-				break
-			}
+	var detail models.CommitInfo
+	for _, c := range t.Commits.Peek() {
+		if c.Hash == hash {
+			detail = c
+			break
 		}
+	}
+	a.detailGen++
+	seq := a.detailGen
+	// 弹窗先打开并显示加载态，加载期间整个界面仍可操作。
+	a.dialogCommitDetail.Set(&commitDetail{Hash: hash, Commit: detail, Loading: true})
+	a.goBackground("加载提交详情", func() {
 		changes, err := gitpkg.GetCommitChanges(t.Path, hash)
 		a.ui(func() {
+			if a.detailGen != seq || a.dialogCommitDetail.Peek() == nil {
+				return
+			}
 			d := &commitDetail{Hash: hash, Commit: detail, Changes: changes}
 			if err != nil {
 				d.Err = err.Error()
 			}
 			a.dialogCommitDetail.Set(d)
 		})
-	}, nil)
+	})
+}
+
+func (a *App) openDiff(path, hash string, staged, untracked bool, load func() (string, error)) {
+	a.diffGen++
+	seq := a.diffGen
+	req := &diffRequest{Title: path, Path: path, Hash: hash, Staged: staged, Loading: true}
+	a.dialogDiff.Set(req)
+	a.goBackground("加载差异", func() {
+		text, err := load()
+		a.ui(func() {
+			cur := a.dialogDiff.Peek()
+			if a.diffGen != seq || cur == nil || cur.Path != path || cur.Hash != hash {
+				return
+			}
+			next := &diffRequest{Title: path, Path: path, Hash: hash, Staged: staged, Content: text}
+			if err != nil {
+				next.Err = err.Error()
+			}
+			a.dialogDiff.Set(next)
+		})
+	})
 }
 
 func (a *App) openFileDiff(t *Tab, path string, staged, untracked bool) {
 	if path == "" {
 		return
 	}
-	a.withBusy("正在加载差异…", func() {
-		text, err := gitpkg.GetFileDiff(t.Path, path, staged, untracked)
-		a.ui(func() {
-			req := &diffRequest{Title: path, Path: path, Staged: staged, Content: text}
-			if err != nil {
-				req.Err = err.Error()
-			}
-			a.dialogDiff.Set(req)
-		})
-	}, nil)
+	a.openDiff(path, "", staged, untracked, func() (string, error) {
+		return gitpkg.GetFileDiff(t.Path, path, staged, untracked)
+	})
 }
 
 func (a *App) openCommitFileDiff(t *Tab, hash, path string) {
-	a.withBusy("正在加载差异…", func() {
-		text, err := gitpkg.GetCommitFileDiff(t.Path, hash, path)
-		a.ui(func() {
-			req := &diffRequest{Title: path, Path: path, Hash: hash, Content: text}
-			if err != nil {
-				req.Err = err.Error()
-			}
-			a.dialogDiff.Set(req)
-		})
-	}, nil)
+	a.openDiff(path, hash, false, false, func() (string, error) {
+		return gitpkg.GetCommitFileDiff(t.Path, hash, path)
+	})
 }
 
 func (a *App) mergeCommit(t *Tab, hash string) {
@@ -913,17 +997,42 @@ func (a *App) openCredentialManager() {
 	}
 }
 
+// autoRefreshIntervalChoices 是系统设置里允许直接点击切换的刷新间隔。
+var autoRefreshIntervalChoices = []int{3, 5, 10, 30}
+
+// normalizeAutoRefreshChoice 把历史配置里的任意秒数归入最接近的预设值。
+func normalizeAutoRefreshChoice(sec int) int {
+	if sec < models.MinAutoRefreshIntervalSec {
+		return models.DefaultAutoRefreshIntervalSec
+	}
+	best := autoRefreshIntervalChoices[0]
+	bestDiff := sec - best
+	if bestDiff < 0 {
+		bestDiff = -bestDiff
+	}
+	for _, value := range autoRefreshIntervalChoices[1:] {
+		diff := sec - value
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff < bestDiff {
+			best, bestDiff = value, diff
+		}
+	}
+	return best
+}
+
 func (a *App) systemSettingsDraft() {
 	settings := a.settings.Peek()
 	a.sysTheme.Set(settings.Theme)
 	a.sysEditor.Set(settings.DefaultEditor)
-	a.sysInterval.Set(fmt.Sprint(settings.AutoRefreshIntervalSec))
+	a.sysInterval.Set(fmt.Sprint(normalizeAutoRefreshChoice(settings.AutoRefreshIntervalSec)))
 }
 
 func (a *App) saveSystemSettings() {
 	interval := models.DefaultAutoRefreshIntervalSec
-	if n, err := strconv.Atoi(strings.TrimSpace(a.sysInterval.Peek())); err == nil && n > 0 {
-		interval = n
+	if n, err := strconv.Atoi(strings.TrimSpace(a.sysInterval.Peek())); err == nil {
+		interval = normalizeAutoRefreshChoice(n)
 	}
 	settings := models.AppSettings{
 		Theme:                  a.sysTheme.Peek(),

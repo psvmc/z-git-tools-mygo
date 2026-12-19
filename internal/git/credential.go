@@ -2,12 +2,16 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/z-git-tools/mygo/internal/subprocess"
 )
+
+const credentialStoreTimeout = 10 * time.Second
 
 func credentialHelperEnv() []string {
 	return setEnvValue(setEnvValue(os.Environ(), "GIT_TERMINAL_PROMPT", "0"), "GCM_INTERACTIVE", "never")
@@ -38,13 +42,18 @@ func StoreHTTPCredential(host, username, password string) error {
 	input.WriteString("password=" + password + "\n")
 	input.WriteString("\n")
 
-	cmd := subprocess.HiddenCommand("git", "credential", "approve")
+	ctx, cancel := context.WithTimeout(context.Background(), credentialStoreTimeout)
+	defer cancel()
+	cmd := subprocess.HiddenCommandContext(ctx, "git", "credential", "approve")
 	cmd.Env = credentialHelperEnv()
 	cmd.Stdin = strings.NewReader(input.String())
 
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("保存凭据超时（%s），请检查凭据管理器后重试", credentialStoreTimeout)
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()

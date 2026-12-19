@@ -65,6 +65,8 @@ type Tab struct {
 	progressCancel   chan struct{}
 	Loading          *ui.Signal[bool]
 	Pulling          *ui.Signal[bool]
+	Fetching         *ui.Signal[bool]
+	Pushing          *ui.Signal[bool]
 	AutoRefreshing   *ui.Signal[bool]
 	Selected         *ui.Signal[map[string]bool]
 	Locate           *ui.Signal[string]
@@ -102,6 +104,8 @@ func newTab(path string, info models.RepoInfo) *Tab {
 		Progress:         ui.NewSignal[float32](0),
 		Loading:          ui.NewSignal(false),
 		Pulling:          ui.NewSignal(false),
+		Fetching:         ui.NewSignal(false),
+		Pushing:          ui.NewSignal(false),
 		AutoRefreshing:   ui.NewSignal(false),
 		Selected:         ui.NewSignalFunc(map[string]bool{}, nil),
 		Locate:           ui.NewSignal(""),
@@ -143,6 +147,7 @@ type diffRequest struct {
 	Path    string
 	Hash    string
 	Staged  bool
+	Loading bool
 	Content string
 	Err     string
 }
@@ -151,6 +156,7 @@ type commitDetail struct {
 	Hash    string
 	Commit  models.CommitInfo
 	Changes models.CommitChanges
+	Loading bool
 	Err     string
 }
 
@@ -177,10 +183,17 @@ type App struct {
 
 	busy           *ui.Signal[bool]
 	busyMsg        *ui.Signal[string]
+	busySeq        uint64
+	busyIDs        map[uint64]struct{}
+	netBusy        *ui.Signal[bool]
+	netMsg         *ui.Signal[string]
+	netSeq         uint64
+	netIDs         map[uint64]struct{}
 	autoTimer      *ui.Signal[bool]
 	autoRefreshing bool // 自动刷新进行中，避免定时器重入
 
 	dialogClone          *ui.Signal[bool]
+	cloneBusy            *ui.Signal[bool]
 	cloneURL             *ui.Signal[string]
 	cloneParent          *ui.Signal[string]
 	cloneFolder          *ui.Signal[string]
@@ -206,7 +219,9 @@ type App struct {
 	logText              *ui.Signal[string]
 	logBusy              *ui.Signal[bool]
 	dialogDiff           *ui.Signal[*diffRequest]
+	diffGen              uint64
 	dialogCommitDetail   *ui.Signal[*commitDetail]
+	detailGen            uint64
 	dialogCreateBranch   *ui.Signal[bool]
 	branchName           *ui.Signal[string]
 	branchAt             *ui.Signal[string] // 空表示当前 HEAD
@@ -285,9 +300,14 @@ func newApp() *App {
 		settings:     ui.NewSignal(models.AppSettings{}),
 		busy:         ui.NewSignal(false),
 		busyMsg:      ui.NewSignal(""),
+		busyIDs:      make(map[uint64]struct{}),
+		netBusy:      ui.NewSignal(false),
+		netMsg:       ui.NewSignal(""),
+		netIDs:       make(map[uint64]struct{}),
 		autoTimer:    ui.NewSignal(true),
 
 		dialogClone:          ui.NewSignal(false),
+		cloneBusy:            ui.NewSignal(false),
 		cloneURL:             ui.NewSignal(""),
 		cloneParent:          ui.NewSignal(""),
 		cloneFolder:          ui.NewSignal(""),
@@ -506,19 +526,77 @@ func (a *App) goBackground(name string, fn func()) {
 	a.runBackground(name, nil, fn)
 }
 
+// beginBusy 注册一次忙碌操作并返回唯一 id。必须在主线程调用；
+// 只有对应 id 的 endBusy 才能关闭遮罩，避免并发操作互相清理。
+func (a *App) beginBusy(msg string) uint64 {
+	a.busySeq++
+	id := a.busySeq
+	if a.busyIDs == nil {
+		a.busyIDs = make(map[uint64]struct{})
+	}
+	a.busyIDs[id] = struct{}{}
+	a.busyMsg.Set(msg)
+	a.busy.Set(true)
+	return id
+}
+
+// endBusy 结束指定忙碌操作；最后一个操作结束时才关闭遮罩。必须在主线程调用。
+func (a *App) endBusy(id uint64) {
+	if _, ok := a.busyIDs[id]; !ok {
+		return
+	}
+	delete(a.busyIDs, id)
+	if len(a.busyIDs) == 0 {
+		a.busy.Set(false)
+	}
+}
+
 // withBusy 在后台执行 task，期间显示全局遮罩；结束后在主线程收尾。
 // task 异常时也要关闭遮罩并给出错误提示，避免界面永久卡在遮罩上。
 func (a *App) withBusy(msg string, task func(), done func()) {
-	a.busyMsg.Set(msg)
-	a.busy.Set(true)
-	a.runBackground(msg, func() { a.busy.Set(false) }, func() {
+	id := a.beginBusy(msg)
+	a.runBackground(msg, func() { a.endBusy(id) }, func() {
+		defer a.ui(func() { a.endBusy(id) })
 		task()
-		a.ui(func() {
-			a.busy.Set(false)
-			if done != nil {
-				done()
-			}
-		})
+		if done != nil {
+			a.ui(done)
+		}
+	})
+}
+
+// beginNet 注册一次网络操作，显示非模态状态条（不遮住界面）。必须在主线程调用。
+func (a *App) beginNet(msg string) uint64 {
+	a.netSeq++
+	id := a.netSeq
+	if a.netIDs == nil {
+		a.netIDs = make(map[uint64]struct{})
+	}
+	a.netIDs[id] = struct{}{}
+	a.netMsg.Set(msg)
+	a.netBusy.Set(true)
+	return id
+}
+
+// endNet 结束指定网络操作；最后一个操作结束时隐藏状态条。必须在主线程调用。
+func (a *App) endNet(id uint64) {
+	if _, ok := a.netIDs[id]; !ok {
+		return
+	}
+	delete(a.netIDs, id)
+	if len(a.netIDs) == 0 {
+		a.netBusy.Set(false)
+	}
+}
+
+// runNetTask 后台执行网络任务，期间只显示非模态状态条，不锁住整个窗口。
+func (a *App) runNetTask(msg string, task func(), done func()) {
+	id := a.beginNet(msg)
+	a.runBackground(msg, func() { a.endNet(id) }, func() {
+		defer a.ui(func() { a.endNet(id) })
+		task()
+		if done != nil {
+			a.ui(done)
+		}
 	})
 }
 
@@ -1057,6 +1135,17 @@ func (a *App) refreshAllTabs() {
 	}
 	a.batchProg.Set(batchProgress{Active: true, Total: len(targets)})
 	go func() {
+		// refreshSnapshot 内部已有 recover；这里兜住循环与 UI 收尾之外的异常，
+		// 保证任何情况下批量同步遮罩都会被关闭。
+		defer func() {
+			if r := recover(); r != nil {
+				diag.Logf("批量同步异常: %v", r)
+				a.ui(func() {
+					a.batchProg.Set(batchProgress{})
+					a.showError(fmt.Errorf("批量同步失败：%v", r))
+				})
+			}
+		}()
 		type outcome struct {
 			tab  *Tab
 			snap models.RepoTabSnapshot
@@ -1070,6 +1159,7 @@ func (a *App) refreshAllTabs() {
 			results = append(results, outcome{tab: target.tab, snap: snap})
 		}
 		a.ui(func() {
+			defer a.batchProg.Set(batchProgress{})
 			res := &batchResult{Total: len(results)}
 			failedRepos := 0
 			for _, r := range results {
@@ -1103,7 +1193,6 @@ func (a *App) refreshAllTabs() {
 				}
 			}
 			res.Healthy = res.Total - failedRepos
-			a.batchProg.Set(batchProgress{})
 			if len(res.RefreshFailed)+len(res.FetchFailed)+len(res.SyncFailed)+len(res.Inconsistent) > 0 {
 				a.batchResults.Set(res)
 				a.dialogBatchResult.Set(true)

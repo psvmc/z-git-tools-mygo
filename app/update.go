@@ -48,22 +48,21 @@ func (a *App) checkUpdate(manual bool) {
 		}
 		return
 	}
+	var busyID uint64
 	if manual {
-		a.busyMsg.Set("正在检查更新…")
-		a.busy.Set(true)
+		busyID = a.beginBusy("正在检查更新…")
 	}
-	a.runBackground("检查更新", func() {
-		if manual {
-			a.busy.Set(false)
+	endBusy := func() {
+		if busyID != 0 {
+			a.endBusy(busyID)
 		}
-	}, func() {
+	}
+	a.runBackground("检查更新", endBusy, func() {
 		ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
 		defer cancel()
 		up, err := mygo.Updater.Check(ctx)
 		a.ui(func() {
-			if manual {
-				a.busy.Set(false)
-			}
+			endBusy()
 			if err != nil {
 				diag.Logf("检查更新失败: %v", err)
 				if manual {

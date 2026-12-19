@@ -4,9 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/z-git-tools/mygo/internal/models"
 )
+
+// cloneTimeout 限制克隆等待网络的时间，避免 GUI 一直停在「正在克隆仓库…」遮罩上。
+const cloneTimeout = 10 * time.Minute
 
 // DefaultBranch is used when initializing repos and when HEAD cannot be resolved.
 const DefaultBranch = "main"
@@ -51,7 +55,7 @@ func Clone(url, targetPath string) (models.RepoInfo, error) {
 		return models.RepoInfo{}, err
 	}
 
-	if _, err := Run(parent, "clone", url, filepath.Base(cleanPath)); err != nil {
+	if _, err := RunWithTimeout(parent, cloneTimeout, "clone", url, filepath.Base(cleanPath)); err != nil {
 		return models.RepoInfo{}, err
 	}
 	return buildRepoInfo(cleanPath)

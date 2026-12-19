@@ -152,7 +152,7 @@ func DeleteTag(repoPath, name string, deleteRemote bool) error {
 	}
 
 	for _, remote := range remoteNames {
-		if _, err := Run(repoPath, "push", remote, ":refs/tags/"+name); err != nil {
+		if _, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "push", remote, ":refs/tags/"+name); err != nil {
 			return fmt.Errorf("本地标签已删除，但远程 %s 删除失败: %w", remote, err)
 		}
 	}
@@ -251,7 +251,7 @@ func PushTag(repoPath, remote, name string) error {
 	if err := ensureRemotePushURL(repoPath, remote); err != nil {
 		return err
 	}
-	_, err := Run(repoPath, "push", remote, name)
+	_, err := RunWithTimeout(repoPath, remoteNetworkTimeout, "push", remote, name)
 	if err == nil {
 		InvalidateRemoteTagCache(repoPath)
 	}

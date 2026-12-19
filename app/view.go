@@ -89,6 +89,7 @@ func (a *App) view() {
 	})
 	a.mountDialogs()
 	a.busyOverlay()
+	a.netStatus()
 	a.toastViewport()
 
 	ui.Effect(func() {
@@ -369,6 +370,27 @@ func (a *App) busyOverlay() {
 				ui.Spinner()
 				ui.Text(func() string { return a.busyMsg.Get() }).
 					Style(s.FontSize(fontSizeMD), s.TextColor(s.Palette.Text))
+			})
+		})
+	})
+}
+
+// netStatus 在底部显示非模态网络操作状态，不遮挡窗口其它区域。
+func (a *App) netStatus() {
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(72), s.Justify(s.Center),
+	).Children(func() {
+		ui.Show(func() bool { return a.netBusy.Get() }, func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM),
+				s.Height(32), s.Padding(0, 14), s.Radius(radiusPill),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colCardBorder),
+				s.Shadow(shadowDialog),
+			).Children(func() {
+				ui.Spinner().Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent))
+				ui.Text(func() string { return a.netMsg.Get() }).Style(
+					s.FontSize(fontSizeSM), s.TextColor(s.Palette.Text),
+				)
 			})
 		})
 	})
