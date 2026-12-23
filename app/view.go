@@ -221,9 +221,9 @@ func (a *App) tabBar() {
 		})
 	}
 	ui.Row().Style(tabBarStyle).Children(func() {
-		ui.Row().Style(tabNav).Children(func() {
+		ui.Row().Style(tabNavWrap).Children(func() {
 			homeActive := func() bool { return a.activeID.Get() == welcomeTabID }
-			home := ui.Row().Style(tabChip, s.MinWidth(84), s.Padding(0, 14)).Checked(homeActive).Children(func() {
+			home := ui.Row().Style(tabChip, s.MinWidth(84)).Checked(homeActive).Children(func() {
 				ui.Icon(iconHome).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
 					if homeActive() {
 						return s.Palette.Accent
@@ -234,18 +234,49 @@ func (a *App) tabBar() {
 			})
 			home.OnClick(func() { a.setActive(welcomeTabID) })
 
-			ui.For(a.tabs, func(t *Tab) string { return t.ID }, func(t *Tab) {
-				active := func() bool { return a.activeID.Get() == t.ID }
-				pending := func() bool {
-					return hasPendingSubmit(t.Repo.Get(), t.Status.Get(), t.Branches.Get())
+			nav := ui.Row().Style(tabNav).TrackScroll(a.tabNavScroll).Scrollbars(false)
+			// 普通鼠标滚轮在横向标签栏上也能左右滚动。
+			nav.OnScroll(func(ev ui.ScrollEvent) bool {
+				if ev.DX != 0 || ev.DY == 0 {
+					return false
 				}
-				chip := ui.Row().Style(tabChip).Checked(active).Children(func() {
-					tabLabel(func() string { return t.Name }, active, pending)
-					ui.Row().Style(tabClose).Label("关闭标签").OnClick(func() { a.closeTab(t.ID) }).Children(func() {
-						ui.Icon(iconTabClose).Style(s.Width(11), s.Height(11))
+				max := a.tabNavScroll.MaxX()
+				if max <= 0 {
+					return false
+				}
+				x := a.tabNavScroll.X() + ev.DY
+				if x < 0 {
+					x = 0
+				}
+				if x > max {
+					x = max
+				}
+				a.tabNavScroll.ScrollTo(x, 0)
+				return true
+			})
+			nav.Children(func() {
+				ui.For(a.tabs, func(t *Tab) string { return t.ID }, func(t *Tab) {
+					active := func() bool { return a.activeID.Get() == t.ID }
+					pending := func() bool {
+						return hasPendingSubmit(t.Repo.Get(), t.Status.Get(), t.Branches.Get())
+					}
+					// 文字与关闭按钮之间留一点小间距，比默认 8px 更紧凑。
+					chip := ui.Row().Style(tabChip, s.Gap(spaceXS)).Checked(active).Tooltip(t.Name).Children(func() {
+						tabLabel(func() string { return t.Name }, active, pending)
+						ui.Row().Style(tabClose).Label("关闭标签").OnClick(func() { a.closeTab(t.ID) }).Children(func() {
+							ui.Icon(iconTabClose).Style(s.Width(11), s.Height(11))
+						})
+					})
+					chip.OnClick(func() { a.setActive(t.ID) })
+					// 切换标签时把激活项滚动到可见范围内。
+					ui.Effect(func() {
+						if a.activeID.Get() == t.ID {
+							a.ui(func() {
+								chip.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+							})
+						}
 					})
 				})
-				chip.OnClick(func() { a.setActive(t.ID) })
 			})
 
 			add := ui.Row().Style(tabAdd).Label("打开仓库").Tooltip("打开仓库").Children(func() {

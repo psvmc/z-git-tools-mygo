@@ -178,8 +178,9 @@ type App struct {
 	// recentBusy 表示主页「刷新」正在检查最近仓库的本地状态，用于按钮上的指示器。
 	recentBusy *ui.Signal[bool]
 	// recentGen 在最近仓库列表或检查轮次变化时递增，用于丢弃过期检查结果。
-	recentGen uint64
-	settings  *ui.Signal[models.AppSettings]
+	recentGen    uint64
+	tabNavScroll *ui.ScrollState
+	settings     *ui.Signal[models.AppSettings]
 
 	busy           *ui.Signal[bool]
 	busyMsg        *ui.Signal[string]
@@ -297,6 +298,7 @@ func newApp() *App {
 		recent:       ui.NewSignalFunc([]string{}, nil),
 		recentStat:   ui.NewSignalFunc([]models.RecentRepoLocalStatus{}, nil),
 		recentBusy:   ui.NewSignal(false),
+		tabNavScroll: ui.NewScrollState(),
 		settings:     ui.NewSignal(models.AppSettings{}),
 		busy:         ui.NewSignal(false),
 		busyMsg:      ui.NewSignal(""),

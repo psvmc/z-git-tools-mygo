@@ -310,11 +310,14 @@ var (
 		s.BorderWidth(0, 0, 0.5, 0), s.BorderColor(colHairline),
 		s.NoShrink(true),
 	)
-	tabNav = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.MinWidth(0),
+	tabNavWrap = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.MinWidth(0),
 		s.Padding(8, 10), s.Gap(spaceSM))
+	// tabNav 横向滚动：标签按内容宽度展示，超出时滚动而不是压缩所有标签文字。
+	tabNav = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.MinWidth(0),
+		s.Overflow(s.ScrollX), s.Gap(spaceSM))
 	tabChip = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 12), s.Height(32),
-		s.MaxWidth(240), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Padding(0, 8), s.Height(32),
+		s.NoShrink(true), s.MaxWidth(280), s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 		s.Background(colTabInactive), s.BorderWidth(2), s.BorderColor(colTabInactive),
 		s.TextColor(colSecondary), s.FontSize(fontSizeMD),
 		s.Hover(s.Background(colTabHover), s.BorderColor(colTabHover), s.TextColor(s.Palette.Text)),
@@ -322,7 +325,8 @@ var (
 			s.TextColor(s.Palette.Accent), s.Shadow(shadowRaised)),
 	)
 	tabAdd = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Width(32), s.Height(32),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(32), s.Height(32), s.NoShrink(true),
 		s.Radius(radiusMD), s.Cursor(s.CursorPointer),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colBorderLight),
 		s.TextColor(colMuted),
@@ -330,7 +334,7 @@ var (
 		s.Pressed(s.Background(colAccentSel)),
 	)
 	tabClose = s.Of(
-		s.Width(20), s.Height(20), s.Radius(radiusXS), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(16), s.Height(20), s.Radius(radiusXS), s.Align(s.Center), s.Justify(s.Center),
 		s.TextColor(colMuted), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.RGBA(239, 68, 68, 0.12)), s.TextColor(s.Palette.Danger)),
 	)
