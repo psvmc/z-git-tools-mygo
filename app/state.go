@@ -248,6 +248,7 @@ type App struct {
 	gitUserName          *ui.Signal[string]
 	gitUserEmail         *ui.Signal[string]
 	dialogCredential     *ui.Signal[bool]
+	credHosts            *ui.Signal[[]string]
 	credHost             *ui.Signal[string]
 	credUser             *ui.Signal[string]
 	credPass             *ui.Signal[string]
@@ -361,6 +362,7 @@ func newApp() *App {
 		gitUserName:          ui.NewSignal(""),
 		gitUserEmail:         ui.NewSignal(""),
 		dialogCredential:     ui.NewSignal(false),
+		credHosts:            ui.NewSignalFunc([]string{}, nil),
 		credHost:             ui.NewSignal(""),
 		credUser:             ui.NewSignal(""),
 		credPass:             ui.NewSignal(""),

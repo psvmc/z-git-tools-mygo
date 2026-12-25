@@ -1617,6 +1617,15 @@ func (a *App) credentialDialog() {
 		fieldLabel := s.Of(s.FontSize(fontSizeXS), s.FontWeight(s.Medium), s.TextColor(colSecondary))
 		var passInput ui.Element
 
+		// 切换目标主机时清空已填写的账号与令牌，避免把 A 主机的凭据保存到 B 主机。
+		ui.Watch(a.credHost.Get, func(host, prev string) {
+			if prev == "" || host == prev {
+				return
+			}
+			a.credUser.Set("")
+			a.credPass.Set("")
+		})
+
 		// 标题区：图标徽章 + 标题/说明。
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceMD)).Children(func() {
 			ui.Row().Style(
@@ -1631,7 +1640,18 @@ func (a *App) credentialDialog() {
 					Style(s.FontSize(fontSizeXS), s.TextColor(colMuted), s.MaxLines(2))
 			})
 		})
-		dialogSection(iconFetch, "目标主机", "此凭据将用于该 HTTPS 主机的认证。", func() {
+		hosts := a.credHosts.Get()
+		hostHint := "此凭据将用于该 HTTPS 主机的认证。"
+		if len(hosts) > 1 {
+			hostHint = fmt.Sprintf("当前仓库配置了 %d 个 HTTPS 主机，切换目标主机后可分别保存各自凭据。", len(hosts))
+		}
+		dialogSection(iconFetch, "目标主机", hostHint, func() {
+			if len(hosts) > 1 {
+				ui.Select(a.credHost, hosts).Label("选择目标主机").Style(
+					s.Width(s.Fill), s.Height(34), s.Cursor(s.CursorPointer),
+				)
+				return
+			}
 			ui.Row().Style(
 				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(spaceSM), s.Width(s.Fill),
 				s.Padding(8, 10), s.Radius(radiusMD), s.BorderWidth(1),

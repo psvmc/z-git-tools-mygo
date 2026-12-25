@@ -1,11 +1,50 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/z-git-tools/mygo/internal/models"
 )
+
+func TestHTTPSHostsOfCollectsAllUniqueHosts(t *testing.T) {
+	remotes := []models.RemoteInfo{
+		{Name: "origin", URL: "https://github.com/a/b.git"},
+		{Name: "mirror", URL: "https://GitHub.com/c/d.git"},
+		{Name: "gitee", URL: "https://gitee.com/a/b.git"},
+		{Name: "ssh", URL: "git@github.com:a/b.git"},
+	}
+	got := httpsHostsOf(remotes)
+	want := []string{"github.com", "gitee.com"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("httpsHostsOf() = %v, want %v", got, want)
+	}
+	if got := httpsHostsOf(nil); len(got) != 0 {
+		t.Fatalf("httpsHostsOf(nil) = %v, want empty", got)
+	}
+}
+
+func TestMatchHTTPSHost(t *testing.T) {
+	hosts := []string{"github.com", "gitee.com", "git.example.com"}
+	cases := []struct {
+		msg  string
+		want string
+	}{
+		{"fatal: Authentication failed for 'https://gitee.com/a/b.git/'", "gitee.com"},
+		{"could not read Username for 'https://git.example.com': authentication required", "git.example.com"},
+		{"authentication failed", ""},
+	}
+	for _, c := range cases {
+		if got := matchHTTPSHost(c.msg, hosts); got != c.want {
+			t.Fatalf("matchHTTPSHost(%q) = %q, want %q", c.msg, got, c.want)
+		}
+	}
+	// 同时匹配到父域与子域时取最长主机名。
+	if got := matchHTTPSHost("https://git.example.com/a/b.git", []string{"example.com", "git.example.com"}); got != "git.example.com" {
+		t.Fatalf("longest host match = %q, want git.example.com", got)
+	}
+}
 
 func TestHasPendingSubmitAndPendingReasons(t *testing.T) {
 	cleanStatus := models.WorkingTreeStatus{}

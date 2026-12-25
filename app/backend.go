@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -530,13 +531,35 @@ func gitErrorKind(msg string) string {
 	return ""
 }
 
-func httpsHostOf(remotes []models.RemoteInfo) (host string, isHTTPS bool) {
+// httpsHostsOf 返回仓库所有远程里的 HTTPS 主机（去重并保持出现顺序），
+// 供凭据弹窗让用户分别设置每个主机的凭据。
+func httpsHostsOf(remotes []models.RemoteInfo) []string {
+	var hosts []string
+	seen := make(map[string]struct{}, len(remotes))
 	for _, r := range remotes {
-		if host, ok := parseHTTPSHost(r.URL); ok {
-			return host, true
+		host, ok := parseHTTPSHost(r.URL)
+		if !ok {
+			continue
+		}
+		if _, dup := seen[host]; dup {
+			continue
+		}
+		seen[host] = struct{}{}
+		hosts = append(hosts, host)
+	}
+	return hosts
+}
+
+// matchHTTPSHost 从错误信息里找出涉及的 HTTPS 主机；多个命中时取最长的，避免子域误匹配。
+func matchHTTPSHost(errMsg string, hosts []string) string {
+	lower := strings.ToLower(errMsg)
+	best := ""
+	for _, host := range hosts {
+		if strings.Contains(lower, host) && len(host) > len(best) {
+			best = host
 		}
 	}
-	return "", false
+	return best
 }
 
 func parseHTTPSHost(url string) (string, bool) {
@@ -564,15 +587,12 @@ func (a *App) handleGitError(t *Tab, err error, retry func()) {
 	kind := gitErrorKind(err.Error())
 	switch kind {
 	case "auth":
-		host, ok := httpsHostOf(t.Remotes.Peek())
-		if ok {
-			a.credRetry = retry
-			a.credHost.Set(host)
-			a.credUser.Set("")
-			a.credPass.Set("")
-			a.credClearing.Set(false)
-			a.dialogCredential.Set(true)
-			return
+		hosts := httpsHostsOf(t.Remotes.Peek())
+		if len(hosts) > 0 {
+			// 优先选中报错信息里出现的主机；无法识别时默认第一个。
+			if a.openCredentialDialog(t, matchHTTPSHost(err.Error(), hosts), retry) {
+				return
+			}
 		}
 	case "push-rejected":
 		if a.dialogPush.Peek() {
@@ -620,21 +640,36 @@ func (a *App) storeCredential(host, user, pass string) {
 	}, nil)
 }
 
+func (a *App) openCredentialDialog(t *Tab, preferredHost string, retry func()) bool {
+	if t == nil {
+		return false
+	}
+	hosts := httpsHostsOf(t.Remotes.Peek())
+	if len(hosts) == 0 {
+		return false
+	}
+	selected := preferredHost
+	if !slices.Contains(hosts, selected) {
+		selected = hosts[0]
+	}
+	a.credHosts.Set(hosts)
+	a.credHost.Set(selected)
+	a.credRetry = retry
+	a.credUser.Set("")
+	a.credPass.Set("")
+	a.credClearing.Set(false)
+	a.dialogCredential.Set(true)
+	return true
+}
+
 func (a *App) openCredentialDialogForActive() {
 	t := a.active()
 	if t == nil {
 		return
 	}
-	host, ok := httpsHostOf(t.Remotes.Peek())
-	if !ok {
+	if !a.openCredentialDialog(t, "", nil) {
 		a.toast("当前仓库没有 HTTPS 远程地址")
-		return
 	}
-	a.credHost.Set(host)
-	a.credUser.Set("")
-	a.credPass.Set("")
-	a.credClearing.Set(false)
-	a.dialogCredential.Set(true)
 }
 
 func (a *App) copyText(text string) {
