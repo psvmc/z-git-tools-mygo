@@ -146,6 +146,25 @@ func TestBatchProgressDone(t *testing.T) {
 	}
 }
 
+func TestIsCurrentBranchCommit(t *testing.T) {
+	refs := []string{"main", "feature/demo", "tag: v1.0", "origin/main"}
+	if !isCurrentBranchCommit([]string{"main", "tag: v1.0"}, "main") {
+		t.Fatal("local current branch should be detected")
+	}
+	if !isCurrentBranchCommit([]string{"feature/demo"}, "feature/demo") {
+		t.Fatal("slash branch name should be detected")
+	}
+	if isCurrentBranchCommit([]string{"origin/main"}, "main") {
+		t.Fatal("remote ref should not count as local current branch")
+	}
+	if isCurrentBranchCommit([]string{"tag: v1.0"}, "v1.0") {
+		t.Fatal("tag should not count as local current branch")
+	}
+	if isCurrentBranchCommit(refs, "") {
+		t.Fatal("empty current branch should not match")
+	}
+}
+
 func TestBuildGraphBucketsDotsByRow(t *testing.T) {
 	commits := []models.CommitInfo{
 		{Hash: "b", Parents: []string{"a"}},

@@ -360,7 +360,8 @@ func clipSeg(a, b graphPoint, top, bottom float32) (graphPoint, graphPoint, bool
 
 // drawGraphRow 在行上绘制连线。行元素在追加分页时不会重建，因此布局与
 // 行号都在绘制时从共享的 graphRenderState 取，保证分页交界处的线段一致。
-func (a *App) drawGraphRow(el ui.Element, gr *graphRenderState, hash string) {
+// 当前分支所在的节点画成空心圆，用于在图上标记当前分支位置。
+func (a *App) drawGraphRow(el ui.Element, gr *graphRenderState, hash string, t *Tab, refs []string) {
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if gr == nil || gr.layout == nil {
 			return
@@ -373,6 +374,13 @@ func (a *App) drawGraphRow(el ui.Element, gr *graphRenderState, hash string) {
 		if row < 0 || row >= len(layout.DotsByRow) {
 			return
 		}
+		current := ""
+		selected := false
+		if t != nil {
+			current = t.Repo.Peek().CurrentBranch
+			selected = t.SelectedCommit.Peek() == hash
+		}
+		localHead := isCurrentBranchCommit(refs, current)
 		for _, seg := range layout.Segments[row] {
 			colour := graphColors[seg.Colour%len(graphColors)]
 			strokeSegment(p, r.X+seg.X1, r.Y+seg.Y1, r.X+seg.X2, r.Y+seg.Y2, 2, colour)
@@ -382,6 +390,17 @@ func (a *App) drawGraphRow(el ui.Element, gr *graphRenderState, hash string) {
 			box := ui.Rect{X: r.X + dot.X - dot.Radius, Y: cy - dot.Radius,
 				W: dot.Radius * 2, H: dot.Radius * 2}
 			colour := graphColors[dot.Colour%len(graphColors)]
+			if localHead {
+				// 先用不透明底色盖住穿过圆心的连线，再叠行底色与主题色圆环。
+				p.Fill(box, s.Palette.Surface, dot.Radius)
+				if selected {
+					p.Fill(box, colAccentSel, dot.Radius)
+				} else {
+					p.Fill(box, colLocalHead, dot.Radius)
+				}
+				p.Border(box, colour, 2, dot.Radius)
+				continue
+			}
 			p.Fill(box, colour, dot.Radius)
 			p.Border(box, white, 1.5, dot.Radius)
 		}

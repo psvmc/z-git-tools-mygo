@@ -79,6 +79,24 @@ func isCurrentBranchRef(ref, current string) bool {
 	return label == current || strings.HasSuffix(label, "/"+current)
 }
 
+// isCurrentBranchCommit 判断本次提交是否位于当前本地分支的末端。
+// 带斜杠的本地分支名与远程引用难以靠前缀区分，先按完整标签与当前分支名比对。
+func isCurrentBranchCommit(refs []string, current string) bool {
+	current = strings.TrimSpace(current)
+	if current == "" {
+		return false
+	}
+	for _, ref := range refs {
+		if strings.HasPrefix(ref, "refs/tags/") || strings.HasPrefix(ref, "tag:") {
+			continue
+		}
+		if formatRefLabel(ref) == current {
+			return true
+		}
+	}
+	return false
+}
+
 func getRefDisplay(refs []string, current string) refDisplay {
 	seen := map[string]string{}
 	var order []string
@@ -295,25 +313,13 @@ func (a *App) historyRow(t *Tab, c models.CommitInfo, gr *graphRenderState, grap
 	pal := ui.NewMemoFunc(func() [3]s.Color {
 		return authorPalette(c.Author, c.Email, t.GitUser.Get())
 	}, nil)
-	localHead := false
-	if strings.TrimSpace(current) != "" {
-		for _, ref := range c.Refs {
-			if isRemoteRef(ref) || strings.HasPrefix(ref, "refs/tags/") || strings.HasPrefix(ref, "tag:") {
-				continue
-			}
-			if formatRefLabel(ref) == current {
-				localHead = true
-				break
-			}
-		}
-	}
 	row := ui.Row().Style(historyRowStyle,
 		s.Padding(func() s.Edges { return s.Pad(0, 12, 0, graphWidth.Get()) }),
 		s.Background(func() s.Color {
 			if t.SelectedCommit.Get() == c.Hash {
 				return colAccentSel
 			}
-			if localHead {
+			if isCurrentBranchCommit(c.Refs, t.Repo.Get().CurrentBranch) {
 				return colLocalHead
 			}
 			return s.Transparent
@@ -347,7 +353,15 @@ func (a *App) historyRow(t *Tab, c models.CommitInfo, gr *graphRenderState, grap
 		})
 	})
 	row.AccessSelected(func() bool { return t.SelectedCommit.Get() == c.Hash })
-	a.drawGraphRow(row, gr, c.Hash)
+	a.drawGraphRow(row, gr, c.Hash, t, c.Refs)
+	// 当前分支或选中行变化时重绘节点，保证空心圆与行底色同步。
+	dotState := ui.NewMemo(func() [2]bool {
+		return [2]bool{
+			isCurrentBranchCommit(c.Refs, t.Repo.Get().CurrentBranch),
+			t.SelectedCommit.Get() == c.Hash,
+		}
+	})
+	ui.Watch(dotState.Get, func(_, _ [2]bool) { row.Repaint() })
 	row.OnClick(func() { t.SelectedCommit.Set(c.Hash) })
 	row.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
